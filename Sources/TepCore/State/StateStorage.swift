@@ -361,8 +361,10 @@ public struct EnvironmentValues {
         set {
             let key = ObjectIdentifier(objectType)
             if let newValue {
-                storage.objects[key] = newValue
-            } else {
+                if storage.objects[key] !== newValue {
+                    storage.objects[key] = newValue
+                }
+            } else if storage.objects[key] != nil {
                 storage.objects.removeValue(forKey: key)
             }
         }

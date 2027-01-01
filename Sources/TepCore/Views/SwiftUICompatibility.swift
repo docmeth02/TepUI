@@ -1458,16 +1458,16 @@ public extension View {
 
     nonisolated func tint(_ color: Color?) -> _EnvironmentModifierView<_ModifierView<Self>> {
         let value = color?.value
-        return _EnvironmentModifierView(content: _ModifierView(content: self) { $0.tintColor = value }) { env in
+        return _EnvironmentModifierView(content: _ModifierView(content: self) { $0.tintColor = value }, transform: { env in
             env.tintColor = value
-        }
+        }, isPureSetter: true)
     }
 
     nonisolated func tint<S: ShapeStyle>(_ style: S?) -> _EnvironmentModifierView<_ModifierView<Self>> {
         let value = style?._resolvedColorValue
-        return _EnvironmentModifierView(content: _ModifierView(content: self) { $0.tintColor = value }) { env in
+        return _EnvironmentModifierView(content: _ModifierView(content: self) { $0.tintColor = value }, transform: { env in
             env.tintColor = value
-        }
+        }, isPureSetter: true)
     }
 
     nonisolated func background<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> _StyledBackground<Self, Rectangle, S> {

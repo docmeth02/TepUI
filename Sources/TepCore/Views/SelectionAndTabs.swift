@@ -630,12 +630,11 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
         }
         let selectedEntry = entries[activeIndex]
         let activeID = tabIDs[activeIndex]
-        var needsUncover = false
+        var switchedFromPreviousTab = false
         if let shown = node.presentedChildren?.first, shown.identity != activeID {
             _NavigationPages.cover(shown)
-            if let returning = node.childrenByIdentity[activeID] {
-                needsUncover = _NavigationPages.uncover(returning)
-            }
+            shown.isInactiveTabRoot = true
+            switchedFromPreviousTab = true
         }
         var pageEnvironment = environment
         pageEnvironment.startEditMode(of: activeID, in: node)
@@ -669,9 +668,13 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             return accessory.map { AnyView(_TabPage(page: page, accessory: $0)) } ?? page
         }
         let existingActive = node.childrenByIdentity[activeID]
+        if let existingActive {
+            existingActive.isInactiveTabRoot = false
+            reconciler.resumeDeferredDirtyNodes(from: existingActive)
+            existingActive.keep(ifSame: &pageEnvironment)
+        }
         let activeNode: ViewNode
         if let existingActive,
-           !needsUncover,
            let cachedView = pageCache.views[activeID],
            reconciler.isUnchanged(existingActive, in: pageEnvironment, with: ModifierContext()),
            SameInputs.areSame(pageView, cachedView) {
@@ -686,6 +689,10 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
                 parent: node
             )
             pageCache.views[activeID] = pageView
+        }
+        activeNode.isInactiveTabRoot = false
+        if switchedFromPreviousTab {
+            _NavigationPages.uncover(activeNode)
         }
         var partEnvironment = environment
         if accessory != nil { partEnvironment.tabAccessory = nil }
@@ -703,6 +710,7 @@ public struct TabView<SelectionValue: Hashable, Content: View>: _BuiltinView {
             pageCache.views = pageCache.views.filter { tabIDSet.contains($0.key) }
         }
         let others = node.children.filter { $0.identity != activeID && tabIDSet.contains($0.identity) }
+        for other in others { other.isInactiveTabRoot = true }
         node.presentedChildren = [activeNode] + partNodes
         reconciler.attachChildren(others + [activeNode] + partNodes, to: node)
     }

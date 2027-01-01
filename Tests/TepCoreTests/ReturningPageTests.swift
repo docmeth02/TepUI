@@ -1,5 +1,12 @@
+import Observation
 import Testing
 @testable import TepCore
+
+@Observable
+@MainActor
+private final class ReturningSharedAppModel {
+    var tick: Int = 0
+}
 
 @Suite("A page that comes back")
 @MainActor
@@ -214,5 +221,181 @@ struct ReturningPageTests {
         reconciler.flushIfNeeded()
         #expect(counter.counts["A"] == 2)
         #expect(backend.findWidgets { $0.descriptor.properties.text == "A: v2" }.count == 1)
+    }
+
+    private struct SharedModelTabBody: View {
+        let name: String
+        let idx: Int
+        let showDetail: Bool
+        let model: ReturningSharedAppModel
+        let counter: EvalCounter
+        let lifecycleLog: Log
+
+        var body: some View {
+            counter.hit(name)
+            return VStack {
+                Text(verbatim: "Header \(idx)")
+                    .padding(8)
+                if showDetail {
+                    Text(verbatim: "\(name) tick=\(model.tick)")
+                    ForEach(0..<40, id: \.self) { i in
+                        Text(verbatim: "\(name)-row-\(i)")
+                    }
+                } else {
+                    Text(verbatim: "Empty \(idx)")
+                }
+            }
+            .navigationTitle("Title \(idx)")
+            .onAppear { lifecycleLog.lines.append("appear-\(idx)") }
+            .onDisappear { lifecycleLog.lines.append("disappear-\(idx)") }
+            .task { lifecycleLog.lines.append("task-\(idx)") }
+        }
+    }
+
+    private struct RichFiveTabScreen: View {
+        let model: ReturningSharedAppModel
+        let counter: EvalCounter
+        let lifecycleLog: Log
+        @State private var selected = 0
+        @State private var showDetail = true
+        @State private var paths: [[Int]] = Array(repeating: [], count: 5)
+
+        var body: some View {
+            TabView(selection: $selected) {
+                ForEach(0..<5, id: \.self) { idx in
+                    NavigationStack(path: $paths[idx]) {
+                        SharedModelTabBody(
+                            name: "Tab\(idx)",
+                            idx: idx,
+                            showDetail: showDetail,
+                            model: model,
+                            counter: counter,
+                            lifecycleLog: lifecycleLog
+                        )
+                    }
+                    .tabItem { Text(verbatim: "T\(idx)") }
+                    .tag(idx)
+                }
+            }
+            .environment(model)
+            .tint(.blue)
+        }
+    }
+
+    @Test("Warm 5-tab switch with lifecycle hooks, modifiers, tuples, and conditionals skips tab body re-evaluation")
+    func warmFiveTabSwitchWithLifecycleHooksAndWrappers() async throws {
+        let model = ReturningSharedAppModel()
+        let counter = EvalCounter()
+        let log = Log()
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(RichFiveTabScreen(model: model, counter: counter, lifecycleLog: log))
+
+        let tabs = try #require(backend.findFirst(kind: .tabView)).handle
+        // Cold visit all 5 tabs
+        for idx in 1..<5 {
+            backend.selectOption(tabs, index: idx)
+            reconciler.flushIfNeeded()
+        }
+        for _ in 0..<20 { await Task.yield() }
+        for idx in 0..<5 {
+            #expect(counter.counts["Tab\(idx)"] == 1)
+        }
+        log.lines.removeAll()
+
+        // 20 warm switches across all 5 tabs: ZERO tab body evaluations, lifecycle hooks still fire
+        let evalsBefore = reconciler.evaluationCount
+        for step in 0..<20 {
+            let target = step % 5
+            backend.selectOption(tabs, index: target)
+            reconciler.flushIfNeeded()
+        }
+        for _ in 0..<20 { await Task.yield() }
+        let evalsDelta = reconciler.evaluationCount - evalsBefore
+
+        for idx in 0..<5 {
+            #expect(counter.counts["Tab\(idx)"] == 1, "Tab\(idx) body must not re-evaluate on warm switches")
+        }
+        // Only the outer root + TabView + wrappers should evaluate (< 12 per switch across 20 switches)
+        #expect(evalsDelta < 240, "Expected tiny eval delta across 20 warm switches, got \(evalsDelta)")
+        #expect(log.lines.contains("appear-0"))
+        #expect(log.lines.contains("disappear-4"))
+        #expect(log.lines.contains("task-0"))
+    }
+
+    @Test("Inactive tabs defer shared @Observable updates until activated")
+    func inactiveTabsDeferObservableUpdatesUntilActivated() throws {
+        let model = ReturningSharedAppModel()
+        let counter = EvalCounter()
+        let log = Log()
+        let backend = MockBackend(autoFlush: true)
+        let reconciler = Reconciler(backend: backend)
+        reconciler.mount(RichFiveTabScreen(model: model, counter: counter, lifecycleLog: log))
+
+        let tabs = try #require(backend.findFirst(kind: .tabView)).handle
+        for idx in 1..<5 {
+            backend.selectOption(tabs, index: idx)
+            reconciler.flushIfNeeded()
+        }
+        // Return to tab 0
+        backend.selectOption(tabs, index: 0)
+        reconciler.flushIfNeeded()
+        for idx in 0..<5 {
+            #expect(counter.counts["Tab\(idx)"] == 1)
+        }
+
+        // Mutate shared @Observable 4 times while on tab 0
+        for step in 1...4 {
+            model.tick = step
+            reconciler.flushIfNeeded()
+        }
+
+        // Only active tab 0 should have re-evaluated; inactive tabs 1..4 stay at 1
+        #expect(counter.counts["Tab0"] == 5)
+        for idx in 1..<5 {
+            #expect(counter.counts["Tab\(idx)"] == 1, "Inactive Tab\(idx) must not evaluate while hidden")
+        }
+        #expect(backend.findWidgets { $0.descriptor.properties.text == "Tab0 tick=4" }.count == 1)
+
+        // Switch to tab 2 -> deferred dirty node resumes immediately and shows tick=4
+        backend.selectOption(tabs, index: 2)
+        reconciler.flushIfNeeded()
+        #expect(counter.counts["Tab2"] == 2)
+        #expect(backend.findWidgets { $0.descriptor.properties.text == "Tab2 tick=4" }.count == 1)
+        // Still-hidden tabs 1, 3, 4 remain untouched
+        #expect(counter.counts["Tab1"] == 1)
+        #expect(counter.counts["Tab3"] == 1)
+        #expect(counter.counts["Tab4"] == 1)
+    }
+
+    @Test("SameInputs compares core environment, modifier, tuple, and conditional structures accurately")
+    func sameInputsCoversCoreStructures() {
+        #expect(!SameInputs.comparison(of: EnvironmentValues.self).isNever)
+        #expect(!SameInputs.comparison(of: ModifierContext.Values.self).isNever)
+
+        let t1 = TupleView(Text("A"), Text("B"))
+        let t2 = TupleView(Text("A"), Text("B"))
+        let t3 = TupleView(Text("A"), Text("C"))
+        #expect(SameInputs.areSame(t1, t2))
+        #expect(!SameInputs.areSame(t1, t3))
+
+        let c1: _ConditionalView<Text, Text> = .first(Text("Yes"))
+        let c2: _ConditionalView<Text, Text> = .first(Text("Yes"))
+        let c3: _ConditionalView<Text, Text> = .second(Text("No"))
+        #expect(SameInputs.areSame(c1, c2))
+        #expect(!SameInputs.areSame(c1, c3))
+
+        let m1 = Text("Hi").navigationTitle("Title").padding(12)
+        let m2 = Text("Hi").navigationTitle("Title").padding(12)
+        let m3 = Text("Hi").navigationTitle("Other").padding(12)
+        #expect(SameInputs.areSame(m1, m2))
+        #expect(!SameInputs.areSame(m1, m3))
+
+        let obj = ReturningSharedAppModel()
+        let e1 = Text("Hi").environment(obj).tint(.blue)
+        let e2 = Text("Hi").environment(obj).tint(.blue)
+        let e3 = Text("Hi").environment(obj).tint(.red)
+        #expect(SameInputs.areSame(e1, e2))
+        #expect(!SameInputs.areSame(e1, e3))
     }
 }

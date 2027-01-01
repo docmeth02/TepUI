@@ -437,6 +437,23 @@ class TepJniBridge(
      */
     fun drainPending() {
         if (isDestroyed) return
+        if (traceEvents) {
+            val t0 = System.nanoTime()
+            val diffJson = nativeDrainBatch(sessionId) ?: return
+            val t1 = System.nanoTime()
+            store.applyMutationBatchJson(diffJson)
+            val t2 = System.nanoTime()
+            Log.d(
+                "TepTrace",
+                "drain jni=%.2fms store=%.2fms total=%.2fms bytes=%d".format(
+                    (t1 - t0) / 1e6,
+                    (t2 - t1) / 1e6,
+                    (t2 - t0) / 1e6,
+                    diffJson.length,
+                ),
+            )
+            return
+        }
         nativeDrainBatch(sessionId)?.let(store::applyMutationBatchJson)
     }
 

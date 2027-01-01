@@ -489,6 +489,32 @@ class TepStore {
     /** Handles that currently have at least one side-table flag entry set. */
     private val flaggedHandles = HashSet<Long>()
 
+    /** Non-snapshot child -> parent handle index for O(depth) ancestor queries without node subscriptions. */
+    private val parentOf = HashMap<Long, Long>()
+
+    /** Whether any mounted node under [pages] (without crossing a nested `tabView`) hides the tab bar. */
+    internal fun hasTabBarHiderUnder(pages: List<Long>): Boolean {
+        if (tabBarHiders.isEmpty() || pages.isEmpty()) return false
+        val pageSet = if (pages.size == 1) null else pages.toSet()
+        val singlePage = if (pages.size == 1) pages[0] else -1L
+        for (hider in tabBarHiders.keys) {
+            var cur: Long? = hider
+            var depth = 0
+            while (cur != null && depth < 256) {
+                if (pageSet != null) {
+                    if (cur in pageSet) return true
+                } else if (cur == singlePage) {
+                    return true
+                }
+                val next = parentOf[cur] ?: break
+                if (Snapshot.withoutReadObservation { nodes[next]?.kind == "tabView" }) break
+                cur = next
+                depth += 1
+            }
+        }
+        return false
+    }
+
     private fun clearFlags(handle: Long) {
         if (!flaggedHandles.remove(handle)) return
         nativeControls.remove(handle)
@@ -519,8 +545,8 @@ class TepStore {
 
     var lastBatchAnimationName by mutableStateOf<String?>(null)
 
-    /** The same, until it is over: the batches after it hold the frames of what TepCore animates. */
-    var layoutAnimationName by mutableStateOf<String?>(null)
+    /** The same, until it is over: read lazily in layout so starting/ending animations never recomposes stacks. */
+    var layoutAnimationName: String? = null
     private var layoutAnimationEnd = 0L
 
     /** The widget last scrolled to, for lists, which may first have to compose its row. */
@@ -660,6 +686,13 @@ class TepStore {
                         }
                         "destroy" -> {
                             val handle = item.getLong("handle")
+                            val oldChildren = Snapshot.withoutReadObservation { nodes[handle]?.children }
+                            if (oldChildren != null) {
+                                for (child in oldChildren) {
+                                    if (parentOf[child] == handle) parentOf.remove(child)
+                                }
+                            }
+                            parentOf.remove(handle)
                             nodes.remove(handle)
                             clearFlags(handle)
                             keptStates.remove(handle)
@@ -672,6 +705,12 @@ class TepStore {
                             val childList = if (len == 0) emptyList() else List(len) { j -> arr!!.getLong(j) }
                             nodes[parent]?.let { existing ->
                                 if (existing.children != childList) {
+                                    for (oldChild in existing.children) {
+                                        if (parentOf[oldChild] == parent) parentOf.remove(oldChild)
+                                    }
+                                    for (newChild in childList) {
+                                        parentOf[newChild] = parent
+                                    }
                                     nodes[parent] = existing.copy(children = childList)
                                 }
                             }

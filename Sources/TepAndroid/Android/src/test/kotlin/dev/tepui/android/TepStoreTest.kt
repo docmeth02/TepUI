@@ -1449,4 +1449,35 @@ class TepStoreTest {
             observer.dispose()
         }
     }
+
+    @Test
+    fun hasTabBarHiderUnderTracksHierarchyAndStopsAtNestedTabView() {
+        val store = TepStore()
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "tabView", "options": ["A", "B", "C"], "selectedIndex": 0 } },
+              { "op": "create", "handle": 10, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 11, "widget": { "kind": "text", "text": "Plain" } },
+              { "op": "setChildren", "handle": 10, "children": [11] },
+              { "op": "create", "handle": 20, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 21, "widget": { "kind": "text", "text": "Hides", "hidesTabBar": true } },
+              { "op": "setChildren", "handle": 20, "children": [21] },
+              { "op": "create", "handle": 30, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 31, "widget": { "kind": "tabView", "options": ["Nested"] } },
+              { "op": "create", "handle": 32, "widget": { "kind": "text", "text": "NestedHider", "hidesTabBar": true } },
+              { "op": "setChildren", "handle": 31, "children": [32] },
+              { "op": "setChildren", "handle": 30, "children": [31] },
+              { "op": "setChildren", "handle": 1, "children": [10] },
+              { "op": "setRoot", "handle": 1 }
+            ] }""",
+        )
+
+        assertFalse("Plain tab must not hide bar even when another tab hides it", store.hasTabBarHiderUnder(listOf(10L)))
+        assertTrue("Tab containing hider must report hidesTabBar", store.hasTabBarHiderUnder(listOf(20L)))
+        assertFalse("Hider inside nested tabView must not hide outer tab bar", store.hasTabBarHiderUnder(listOf(30L)))
+
+        // Removing the hider node cleans up parentOf and tabBarHiders
+        store.applyMutationBatchJson("""{ "abiVersion": 1, "mutations": [ { "op": "destroy", "handle": 21 } ] }""")
+        assertFalse(store.hasTabBarHiderUnder(listOf(20L)))
+    }
 }
