@@ -692,7 +692,7 @@ public sealed partial class TepWinUIRenderer
         var isSidebar = _store.Nodes.TryGetValue(list, out var listNode) && listNode.ListStyle == "sidebar";
         var isCompact = isSidebar || listNode?.ListStyle == "plain";
         if (container.Handle != list && (isCompact ? _compactRows.Add(container.Handle) : _compactRows.Remove(container.Handle)) &&
-            ContentElementOf(container.Handle, _elements.GetValueOrDefault(container.Handle)) is { } holder)
+            TryGetContentElement(container.Handle, out var holder))
         {
             if (holder is TepStackLayoutPanel panel) panel.Spacing = isCompact ? 0 : container.Spacing;
             else if (holder is StackPanel stack) stack.Spacing = isCompact ? 0 : container.Spacing;
