@@ -1860,6 +1860,13 @@ public static class Scenarios
         string FontOf(string id) => Identified(ctx, id) is Control field
             ? $"{field.FontSize} {field.FontWeight.Weight} {field.FontStyle} {field.FontFamily.Source.Split(',')[0]}" : "missing";
         void Has(string id, string font) => ctx.Expect(FontOf(id) == font, $"controls.field-font: '{id}' should have {font}, not {FontOf(id)}");
+        // The field in the box is what shows the text.
+        void SearchHas(string font)
+        {
+            var field = ctx.Find<AutoSuggestBox>(_ => true) is { } box ? VisualTreeDump.Walk(box).OfType<TextBox>().FirstOrDefault() : null;
+            var its = field is null ? "missing" : $"{field.FontSize} {field.FontWeight.Weight} {field.FontStyle} {field.FontFamily.Source.Split(',')[0]}";
+            ctx.Expect(its == font, $"controls.search-font: the search field should have {font}, not {its}");
+        }
         void PartsHaveTheirFonts()
         {
             if (Identified(ctx, "styled") is not RichEditBox { Document: var document }) return;
@@ -1875,6 +1882,8 @@ public static class Scenarios
             Has("code", "14 400 Normal Cascadia Mono");
             Has("secret", "24 600 Normal Segoe UI Variable");
             foreach (var id in new[] { "inside", "editor", "styled" }) Has(id, "20 600 Italic Segoe UI Variable");
+            SearchHas("20 600 Italic Segoe UI Variable");
+            Has("row", "20 600 Italic Segoe UI Variable");
             // What is drawn: the letters of the app's own font are as wide as they are high.
             if (Identified(ctx, "blocks") is TextBox blocks)
                 ctx.Expect(Math.Abs(blocks.GetRectFromCharacterIndex(3, true).X - blocks.GetRectFromCharacterIndex(0, false).X - 80) < 2,
@@ -1893,7 +1902,8 @@ public static class Scenarios
         await ctx.CaptureAsync("fonts");
         await ctx.InvokeButtonAsync("Switch fonts");
         await Task.Delay(200);
-        foreach (var id in new[] { "title", "code", "secret", "inside", "editor", "styled", "blocks" }) Has(id, usual);
+        foreach (var id in new[] { "title", "code", "secret", "inside", "editor", "styled", "blocks", "row" }) Has(id, usual);
+        SearchHas(usual);
         if (Identified(ctx, "styled") is RichEditBox box)
             ctx.Expect(box.Document.GetRange(0, 5).CharacterFormat is { Size: 10.5f, Weight: 400 }, $"controls.field-font: the parts without it ({box.Document.GetRange(0, 5).CharacterFormat.Size})");
         PartsHaveTheirFonts();
@@ -3400,6 +3410,7 @@ public static class Scenarios
         var (row, trash, handle) = (ctx.BoundsOfText("Ash")!.Value, ctx.BoundsOf(deletes[0]), ctx.BoundsOf(handles[0]));
         ctx.Expect(trash.Left > row.Right && handle.Left >= trash.Right && Math.Abs(trash.Top + trash.Height / 2 - row.Top - row.Height / 2) < 3,
             $"lists.editing: they should be at the row's end ({row.Right:F0}, {trash.Left:F0}, {handle.Left:F0})");
+        ctx.Expect(handle.Width >= 28 && handle.Height >= 28, $"lists.editing: the handle should be large enough to take hold of ({handle})");
         ctx.Expect(trash.Width < 60 && handle.Width < 60, $"lists.editing: as symbols, without words ({trash.Width:F0}, {handle.Width:F0})");
         await ctx.CaptureAsync("rows");
 
@@ -4662,6 +4673,27 @@ public static class Scenarios
         Copies().Value = 4;
         await Task.Delay(300);
         Is(Copies(), "Copies: 4", "Copies: 4");
+
+        // controls.stepper-format: one field that shows the value as the format writes it, and two buttons for steps.
+        TextBox? Share() => ctx.Find<TextBox>(b => b.Text.EndsWith('%'));
+        async Task ShareIs(string text, string after)
+        {
+            for (var wait = 0; wait < 20 && Share()?.Text != text; wait++) await Task.Delay(50);
+            ctx.Expect(Share()?.Text == text, $"controls.stepper-format: the field should show {text} {after}, not '{Share()?.Text}'");
+        }
+        await ShareIs("50%", "at first");
+        Share()?.StartBringIntoView(new() { AnimationDesired = false, VerticalAlignmentRatio = 0.5 });
+        await Task.Delay(300);
+        await ctx.CaptureAsync("stepper");
+        Button Step(string name) => ctx.Find<Button>(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == name)!;
+        ctx.Expect(Share() is { } one && VisualTreeDump.Walk(ctx.Root).OfType<NumberBox>().All(box => !VisualTreeDump.Walk(box).Contains(one)),
+            "controls.stepper-format: the field should not be that of a NumberBox, which knows no formats");
+        foreach (var (name, text) in new[] { ("Increment", "75%"), ("Increment", "100%"), ("Decrement", "75%"), ("Increment", "100%") })
+        {
+            await ctx.InvokeAsync(Step(name), name);
+            await ShareIs(text, $"after {name}");
+        }
+        ctx.Expect(!Step("Increment").IsEnabled && Step("Decrement").IsEnabled, "controls.stepper-format: at the end of its range only the way back should be open");
 
         // Several views are all shown, and a label can go and come back.
         NumberBox Pages() => ctx.Find<NumberBox>(b => b.Maximum == 8)!;

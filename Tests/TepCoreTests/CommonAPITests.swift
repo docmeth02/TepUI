@@ -53,6 +53,38 @@ struct CommonAPITests {
         #expect(Anchor<CGPoint>.Source.point(CGPoint(x: 1, y: 2)).place(frame) == CGPoint(x: 11, y: 12))
     }
 
+    @Test("A font around a List is for its search field and its rows")
+    func fontsAroundLists() throws {
+        struct Page: View {
+            @State var text = "abc"
+            var body: some View {
+                VStack {
+                    List {
+                        TextField("Outer", text: $text)
+                        SecureField("Secret", text: $text)
+                        TextField("Own", text: $text).font(.title)
+                        HStack { TextField("Row", text: $text) }.font(.caption)
+                        Text("Label")
+                    }
+                    .searchable(text: $text, prompt: "Search")
+                    TextField("Beside", text: $text)
+                }
+                .font(.system(size: 31))
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        Reconciler(backend: backend).mount(Page())
+        func font(_ placeholder: String) -> Font? {
+            backend.findWidgets { $0.descriptor.properties.placeholder == placeholder || $0.descriptor.properties.searchPrompt == placeholder }.first?.descriptor.properties.font
+        }
+        #expect(font("Search") == .system(size: 31))
+        #expect(font("Beside") == .system(size: 31))
+        #expect(font("Outer") == .system(size: 31))
+        #expect(font("Secret") == .system(size: 31))
+        #expect(font("Own") == .title)
+        #expect(font("Row") == .caption)
+    }
+
     @Test("transformPreference changes what is inside, and nothing beside it")
     func transformedPreference() {
         var total = 0

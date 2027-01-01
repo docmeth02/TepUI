@@ -819,6 +819,10 @@ public sealed partial class TepWinUIRenderer
         }
         var wraps = parent.Kind is "group" or "searchBar" or "contextMenu" or "swipeActions" || IsPresentationKind(parent.Kind); // child fills the wrapper
         if (parent.Kind is "vStack" or "hStack" or "lazyVGrid" or "lazyHGrid") SyncSectionParts(parent, childHandles);
+        // The menu got its style before it was known to be in a row's handle.
+        if (IsRowHandle(parent.Handle))
+            foreach (var child in childHandles)
+                if (TryGetContentElement(child, out var menu) && menu is DropDownButton { Padding.Left: 0 } grip) grip.Padding = RowHandlePadding;
         // A split view's columns center their content like a window, unless it takes all the space.
         var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" or "inspector" || wraps;
         var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" or "inspector" || wraps;
@@ -2088,6 +2092,9 @@ public sealed partial class TepWinUIRenderer
                     && (node.SafeChildren.Count == 0 || node.Kind == "menu" && !string.IsNullOrEmpty(node.Title))
                 || element is TextBox or PasswordBox or RichEditBox) && element is Control titled)
                 SyncTitleFont(titled, node, Control.FontSizeProperty, Control.FontWeightProperty, Control.FontFamilyProperty, Control.FontStyleProperty, Control.IsTextScaleFactorEnabledProperty);
+
+            if (node.Kind == "searchBar" && element is Grid { Children: [AutoSuggestBox field, ..] })
+                SyncTitleFont(field, node, Control.FontSizeProperty, Control.FontWeightProperty, Control.FontFamilyProperty, Control.FontStyleProperty, Control.IsTextScaleFactorEnabledProperty);
 
             switch (node.Kind == "nativeHost" ? null : element) // an app's own control has its own content
             {

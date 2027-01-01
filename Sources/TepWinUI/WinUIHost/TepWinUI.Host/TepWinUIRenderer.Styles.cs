@@ -206,6 +206,11 @@ public sealed partial class TepWinUIRenderer
         Row(index)?.Focus(state);
     }
 
+    /// <summary>What a row is dragged by has to be large enough to take hold of.</summary>
+    private static readonly Thickness RowHandlePadding = new(8, 7, 8, 7);
+
+    private bool IsRowHandle(ulong handle) => _store.Nodes.GetValueOrDefault(handle) is { Kind: "group", GestureKind: "rowHandle" };
+
     private void ApplyMenuButtonStyle(DropDownButton button, TepWinUIWidgetNode node)
     {
         var plain = node.FluentButtonStyle == PlainButtonStyleKey;
@@ -215,7 +220,7 @@ public sealed partial class TepWinUIRenderer
         SetOptional(button, Control.BackgroundProperty, Normal("Background", true));
         SetOptional(button, Control.BorderBrushProperty, Normal("BorderBrush", true));
         // Only its label, like a plain button. The room of the edges would take that of its neighbors.
-        SetOptional(button, Control.PaddingProperty, plain ? new Thickness(0) : null);
+        SetOptional(button, Control.PaddingProperty, plain ? IsRowHandle(_parentOf.GetValueOrDefault(node.Handle)) ? RowHandlePadding : new Thickness(0) : null);
         SetOptional(button, Control.BorderThicknessProperty, plain ? new Thickness(0) : null);
         SetOptional(button, FrameworkElement.MinWidthProperty, plain ? 0.0 : null);
         if (node.ForegroundHex is null) SetOptional(button, Control.ForegroundProperty, Normal("Foreground", false));

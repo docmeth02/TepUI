@@ -257,11 +257,16 @@ struct RareFormsTests {
                 var name: String
                 var children: [Item]?
             }
+            // Swift 6.4.3 for Windows crashes on a closure inside of a `{ $item in }`.
+            struct Row: View {
+                @Binding var item: Item
+                var body: some View { Text(item.name).onAppear { item.name += "!" } }
+            }
             @State private var items = [Item(id: 1, name: "one", children: [Item(id: 2, name: "two")])]
             @State private var chosen: Int?
             var body: some View {
                 List($items, children: \.children, selection: $chosen) { $item in
-                    Text(item.name).onAppear { item.name += "!" }
+                    Row(item: $item)
                 }
                 Text("chosen \(chosen ?? 0), inside \(items[0].children?[0].name ?? "")")
             }

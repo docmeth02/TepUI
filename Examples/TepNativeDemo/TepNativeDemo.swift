@@ -2745,6 +2745,7 @@ public struct TepControlsDemoView: View {
     @State private var expanded: Bool = false
     @State private var files = 0
     @State private var copies = 1
+    @State private var share = 0.5
     @State private var hidesCopies = false
     @State private var hasPages = true
 
@@ -2836,6 +2837,7 @@ public struct TepControlsDemoView: View {
                         Text("On both sides")
                     }
                 }
+                Stepper("Share", value: $share, in: 0...1, step: 0.25, format: .percent)
                 Button("Hide copies") { hidesCopies.toggle() }
                 Button("Drop pages") { hasPages.toggle() }
             }
