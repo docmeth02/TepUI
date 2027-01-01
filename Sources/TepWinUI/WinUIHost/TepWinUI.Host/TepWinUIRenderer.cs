@@ -2123,7 +2123,7 @@ public sealed partial class TepWinUIRenderer
                         tb.TextTrimming = TextTrimming.CharacterEllipsis;
                     }
                     SetOptional(tb, TextBlock.MaxLinesProperty, node.LineLimit);
-                    SetOptional(tb, TextBlock.LineHeightProperty, TepFonts.LineHeight(node.FontSize ?? (tb.FontSize > 0 ? tb.FontSize : 14.0), node.LineSpacing));
+                    SetOptional(tb, TextBlock.LineHeightProperty, TepFonts.LineHeight(node.FontSize ?? (tb.FontSize > 0 ? tb.FontSize : 14.0), node.FluentFontFamily, node.LineSpacing));
                     SetOptional(tb, TextBlock.LineStackingStrategyProperty, node.LineSpacing is null ? null : LineStackingStrategy.BlockLineHeight);
                     // WinUI counts letter spacing in thousandths of the font size.
                     tb.CharacterSpacing = node.Tracking is double tracking && tb.FontSize > 0

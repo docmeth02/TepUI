@@ -25,8 +25,28 @@ internal static class TepFonts
         _ => FontCapitals.AllSmallCaps,
     };
 
-    /// <summary>The usual height of the lines of Segoe UI Variable, of which `.lineSpacing` is more, and a tight font less.</summary>
-    public static double? LineHeight(double size, double? spacing) => spacing is double more ? Math.Max(1, size * 1.33 + more) : null;
+    // The height of a line by font and size. All windows are of one thread.
+    private static readonly Dictionary<(string? Family, double Size), double> LineHeights = new();
+
+    /// <summary>The usual height of lines and <paramref name="spacing"/>, which is less than nothing for a tight font.</summary>
+    public static double? LineHeight(double size, string? family, double? spacing)
+    {
+        if (spacing is not double more) return null;
+        if (!LineHeights.TryGetValue((family, size), out var usual))
+        {
+            // How high one is depends on the font and the scale of the screen. WinUI rounds the height of all lines together.
+            const int lines = 10;
+            var text = new Microsoft.UI.Xaml.Controls.TextBlock
+            {
+                Text = string.Join("\n", Enumerable.Repeat("x", lines)), FontSize = size, IsTextScaleFactorEnabled = false,
+            };
+            if (family is not null) text.FontFamily = Family(family);
+            text.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            usual = text.DesiredSize.Height / lines;
+            LineHeights[(family, size)] = usual;
+        }
+        return Math.Max(1, usual + more);
+    }
 
     /// <summary>As <c>fluentFontStretch</c> in Swift, for a width of <c>Font.Width</c>.</summary>
     public static Windows.UI.Text.FontStretch Stretch(double width) => width switch
