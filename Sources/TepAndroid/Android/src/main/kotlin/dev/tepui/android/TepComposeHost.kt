@@ -3157,6 +3157,7 @@ internal fun TepRenderNode(
                   } else {
                     val detents = tepFind(sheetChild, store) { it.detentFractions.isNotEmpty() || it.detentHeights.isNotEmpty() }
                     val isLocked = tepFind(sheetChild, store) { it.interactiveDismissDisabled } != null
+                    val confirmsDismissal = store.sheetDismissConfirmers.containsKey(handle)
                     val sheetColor = tepFind(sheetChild, store) { it.sheetBackground != null }?.sheetBackground?.resolve(colorScheme)
                     val sheetRadius = tepFind(sheetChild, store) { it.sheetCornerRadius != null }?.sheetCornerRadius
                     val screenHeight = LocalConfiguration.current.screenHeightDp
@@ -3175,12 +3176,13 @@ internal fun TepRenderNode(
                     if (wantsDetents && openSheets != null && heights.isNotEmpty()) {
                         val limit = if ((openThrough ?: 0f) <= 1f) (openThrough ?: 0f) * screenHeight else openThrough!!
                         val chosen = chooser?.let { store.sheetDetents[it] }
-                        DisposableEffect(handle, sheetChild, named, limit, isLocked, sheetColor, sheetRadius, colorScheme, chosen, hasHandle) {
+                        DisposableEffect(handle, sheetChild, named, limit, isLocked, confirmsDismissal, sheetColor, sheetRadius, colorScheme, chosen, hasHandle) {
                             openSheets[handle] = { MaterialTheme(colorScheme) {
                                 TepOpenSheet(
                                     heights = heights.map { it.toFloat() },
                                     openThrough = limit,
                                     isLocked = isLocked,
+                                    confirmsDismissal = confirmsDismissal,
                                     hasHandle = hasHandle,
                                     detent = chosen?.let { at -> named.indexOfFirst { abs(it.second - at) < 0.001 }.takeIf { it >= 0 } },
                                     onDetent = { at -> if (chooser != null) named.getOrNull(at)?.let { bridge.onDoubleChanged(chooser, it.second) } },
@@ -3237,7 +3239,17 @@ internal fun TepRenderNode(
                         }
                     } else {
                         val locked by rememberUpdatedState(isLocked)
-                        val mayChange = remember { { value: SheetValue -> value != SheetValue.Hidden || !locked } }
+                        val confirms by rememberUpdatedState(confirmsDismissal)
+                        val mayChange = remember(handle) {
+                            { value: SheetValue ->
+                                if (value == SheetValue.Hidden && confirms && !locked) {
+                                    bridge.onClick(handle)
+                                    false
+                                } else {
+                                    value != SheetValue.Hidden || !locked
+                                }
+                            }
+                        }
                         val sheetState = rememberModalBottomSheetState(
                             skipPartiallyExpanded = heights.size < 2,
                             confirmValueChange = mayChange,
@@ -3256,7 +3268,7 @@ internal fun TepRenderNode(
                             Modifier
                         }
                         ModalBottomSheet(
-                            onDismissRequest = { if (!isLocked) bridge.onClick(handle) },
+                            onDismissRequest = { if (!locked) bridge.onClick(handle) },
                             // Below the status bar, so that a bar in the sheet doesn't make room for it.
                             modifier = Modifier.statusBarsPadding().then(backPreviewMod),
                             sheetState = sheetState,
@@ -3267,15 +3279,19 @@ internal fun TepRenderNode(
                             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
                         ) {
                             if (LocalOnBackPressedDispatcherOwner.current != null) {
-                                PredictiveBackHandler(enabled = !isLocked) { progress ->
+                                PredictiveBackHandler(enabled = !locked) { progress ->
                                     try {
                                         progress.collect { event ->
                                             backProgress = event.progress.coerceIn(0f, 1f)
                                         }
                                         backProgress = 0f
-                                        scope.launch {
-                                            sheetState.hide()
+                                        if (confirms) {
                                             bridge.onClick(handle)
+                                        } else {
+                                            scope.launch {
+                                                sheetState.hide()
+                                                bridge.onClick(handle)
+                                            }
                                         }
                                     } catch (_: CancellationException) {
                                         backProgress = 0f

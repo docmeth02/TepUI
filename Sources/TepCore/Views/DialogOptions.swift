@@ -142,7 +142,41 @@ extension View {
     }
 }
 
-// MARK: Asking before a window closes
+// MARK: Asking before a window or sheet closes
+
+@MainActor
+final class _SheetDismissGuard {
+    var questions: [UUID: @MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void] = [:]
+    var onQuestionsChanged: (@MainActor () -> Void)?
+    var hasQuestions: Bool { !questions.isEmpty }
+
+    func setQuestion(_ question: (@MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void)?, for id: UUID) {
+        let had = hasQuestions
+        questions[id] = question
+        if hasQuestions != had { onQuestionsChanged?() }
+    }
+
+    func canDismiss(orLater proceed: @escaping @MainActor () -> Void) -> Bool {
+        if let question = questions.first?.value {
+            question { [weak self] in
+                if self?.canDismiss(orLater: proceed) ?? true { proceed() }
+            }
+            return false
+        }
+        return true
+    }
+}
+
+private struct _SheetDismissGuardKey: EnvironmentKey {
+    static let defaultValue: _SheetDismissGuard? = nil
+}
+
+extension EnvironmentValues {
+    var sheetDismissGuard: _SheetDismissGuard? {
+        get { self[_SheetDismissGuardKey.self] }
+        set { self[_SheetDismissGuardKey.self] = newValue }
+    }
+}
 
 private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: View {
     let content: Content
@@ -151,6 +185,7 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
     let actions: Actions
     let message: Message
     @Environment(\.hostWindow) private var window
+    @Environment(\.sheetDismissGuard) private var sheetGuard
     @State private var id = UUID()
     @State private var isAsking = false
     @State private var proceed: (@MainActor () -> Void)?
@@ -160,12 +195,20 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
         (self.actions, self.message) = (actions, message)
     }
 
+    private func setQuestion(_ question: (@MainActor (_ proceed: @escaping @MainActor () -> Void) -> Void)?) {
+        if let sheetGuard {
+            sheetGuard.setQuestion(question, for: id)
+        } else {
+            window?.closeQuestions[id] = question
+        }
+    }
+
     private func register() {
         guard shouldPresent else {
-            window?.closeQuestions[id] = nil
+            setQuestion(nil)
             return
         }
-        window?.closeQuestions[id] = { later in
+        setQuestion { later in
             proceed = later
             isAsking = true
         }
@@ -173,7 +216,7 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
 
     private func choose(_ role: ButtonRole?) {
         guard role != .cancel else { return }
-        window?.closeQuestions[id] = nil
+        setQuestion(nil)
         proceed?()
     }
 
@@ -187,12 +230,12 @@ private struct _DismissalQuestion<Content: View, Actions: View, Message: View>: 
                 message
             }
             .onChange(of: shouldPresent, initial: true) { register() }
-            .onDisappear { window?.closeQuestions[id] = nil }
+            .onDisappear { setQuestion(nil) }
     }
 }
 
 extension View {
-    /// Asks before the window closes, if `shouldPresent`. A button that isn't for cancelling lets it close.
+    /// Asks before the sheet or window closes, if `shouldPresent`. A button that isn't for cancelling lets it close.
     public func dismissalConfirmationDialog<A: View, M: View>(
         _ title: Text, shouldPresent: Bool, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M
     ) -> some View {

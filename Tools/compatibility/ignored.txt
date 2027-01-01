@@ -23,7 +23,7 @@
 .datePickerStyle | none | `.wheel`, `.field` and `.stepperField` | The platform has one control for a date in a form, and a calendar
 .defersSystemGestures | none | | Desktops have no gestures that begin at the edges of the screen
 .directTouchSystemGesturesDisabled | none | | Apps can't turn off a screen reader's gestures there
-.dismissalConfirmationDialog(_:shouldPresent:actions:message:) | none | | Android closes windows without asking the app
+.dismissalConfirmationDialog(_:shouldPresent:actions:message:) | none | on a window | On a sheet it asks; Android closes windows without asking the app
 .distortionEffect | none | | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform but Windows
 .documentBrowserContextMenu | none | | The system's file dialogs take no menus from apps
 .dragPreviewsFormation | none | | The system draws one picture for a drag there

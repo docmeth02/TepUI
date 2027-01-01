@@ -281,6 +281,7 @@ package struct WireWidgetPayload: Codable, Equatable, Sendable {
     public let selectedIndex: Int?
     public let isPresented: Bool?
     public let coversWindow: Bool?
+    public let confirmsDismissal: Bool?
     public let preferredColorScheme: String?
     public let alertTitle: String?
     public let alertMessage: String?
@@ -616,6 +617,7 @@ package struct WireWidgetPayload: Codable, Equatable, Sendable {
         self.selectedIndex = p.selectedIndex
         self.isPresented = p.isPresented
         self.coversWindow = p.coversWindow
+        self.confirmsDismissal = p.confirmsDismissal
         self.preferredColorScheme = p.preferredColorScheme
         self.alertTitle = p.alertTitle
         self.alertMessage = p.alertMessage

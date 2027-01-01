@@ -52,6 +52,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.getAlignmentLinePosition
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -6359,6 +6360,65 @@ class TepComposeConformanceTest {
         } finally {
             TepNativeViewRegistry.unregister(typeName)
         }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h800dp-mdpi")
+    fun alertDialogRendersSymbolAndCustomBitmapDialogIcons() {
+        // 1x1 red PNG
+        val redPngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+        val (store, _) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "alert", "isPresented": true, "alertTitle": "Warn", "alertMessage": "Check icon", "materialIcon": "warning" } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "button", "title": "OK" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        composeRule.onNodeWithText("Warn").assertIsDisplayed()
+        composeRule.onNodeWithText("Check icon").assertIsDisplayed()
+        assertEquals("warning", store.nodes[1L]?.materialIcon)
+
+        // Replace symbol icon with a non-symbol custom bitmap Image child + suppression toggle.
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "update", "handle": 1, "widget": { "kind": "alert", "isPresented": true, "alertTitle": "Custom Icon", "alertMessage": "Bitmap icon" } },
+              { "op": "create", "handle": 4, "widget": { "kind": "image", "imageDataBase64": "$redPngBase64", "accessibilityIdentifier": "customDialogIcon", "width": 48, "height": 48 } },
+              { "op": "create", "handle": 5, "widget": { "kind": "toggle", "title": "Don't ask again", "isOn": false } },
+              { "op": "setChildren", "handle": 1, "children": [2, 3, 4, 5] }
+            ] }""",
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Custom Icon").assertIsDisplayed()
+        composeRule.onNodeWithText("Don't ask again").assertIsDisplayed()
+        // The custom image appears once in the AlertDialog icon slot (not duplicated in controls).
+        assertEquals(1, composeRule.onAllNodes(hasTestTag("customDialogIcon"), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1000dp-h800dp-mdpi")
+    fun sheetWithConfirmsDismissalFlagDispatchesDismissAndStaysOpenUntilConfirmed() {
+        val (store, bridge) = show(
+            """{ "op": "create", "handle": 1, "widget": { "kind": "sheet", "isPresented": true, "confirmsDismissal": true } }""",
+            """{ "op": "create", "handle": 2, "widget": { "kind": "text", "text": "Base" } }""",
+            """{ "op": "create", "handle": 3, "widget": { "kind": "text", "text": "Unsaved Draft" } }""",
+            """{ "op": "setChildren", "handle": 1, "children": [2, 3] }""",
+            """{ "op": "setRoot", "handle": 1 }""",
+        )
+        assertTrue(store.sheetDismissConfirmers.containsKey(1L))
+        composeRule.onNodeWithText("Unsaved Draft").assertIsDisplayed()
+
+        // Escape sends a dismiss click on handle 1; while Swift keeps isPresented=true, the sheet stays open.
+        composeRule.onNodeWithTag("tepui.sheet").performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertTrue("Expected sheet dismiss click on Escape, got: ${bridge.clicks}", bridge.clicks.contains(1L))
+        composeRule.onNodeWithText("Unsaved Draft").assertIsDisplayed()
+
+        // Clearing confirmsDismissal removes the handle from sheetDismissConfirmers.
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [ { "op": "update", "handle": 1, "widget": { "kind": "sheet", "isPresented": true } } ] }""",
+        )
+        composeRule.waitForIdle()
+        assertFalse(store.sheetDismissConfirmers.containsKey(1L))
     }
 
 }

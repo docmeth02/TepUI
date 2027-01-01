@@ -71,7 +71,7 @@ So that code compiles. An app that uses one says so once in the console of a deb
 | `.datePickerStyle` | `.wheel`, `.field` and `.stepperField` | all | The platform has one control for a date in a form, and a calendar |
 | `.defersSystemGestures` |  | Linux, Windows | Desktops have no gestures that begin at the edges of the screen |
 | `.directTouchSystemGesturesDisabled` |  | all | Apps can't turn off a screen reader's gestures there |
-| `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` |  | Android | Android closes windows without asking the app |
+| `.dismissalConfirmationDialog(_:shouldPresent:actions:message:)` | on a window | Android | On a sheet it asks; Android closes windows without asking the app |
 | `.distortionEffect` |  | all | The shader is written in Metal's language. `TepWebGPU` draws with shaders on every platform but Windows |
 | `.documentBrowserContextMenu` |  | all | The system's file dialogs take no menus from apps |
 | `.dragPreviewsFormation` |  | all | The system draws one picture for a drag there |

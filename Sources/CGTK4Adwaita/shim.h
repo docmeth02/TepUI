@@ -4931,6 +4931,22 @@ static inline gulong tepui_adw_dialog_connect_closed(GtkWidget *dialog, tepui_vo
     );
 }
 
+static inline gulong tepui_adw_dialog_connect_close_attempt(GtkWidget *dialog, tepui_void_fn fn, void *ctx) {
+    if (!dialog || !fn) return 0;
+    tepui_void_closure *c = (tepui_void_closure *)malloc(sizeof(tepui_void_closure));
+    if (!c) return 0;
+    c->fn = fn;
+    c->ctx = ctx;
+    return g_signal_connect_data(
+        G_OBJECT(dialog),
+        "close-attempt",
+        G_CALLBACK(tepui_on_dialog_closed),
+        c,
+        tepui_free_closure,
+        (GConnectFlags)0
+    );
+}
+
 static inline GtkWidget *tepui_adw_alert_dialog_new(const char *heading, const char *body) {
     AdwDialog *d = adw_alert_dialog_new(heading ? heading : "", body ? body : "");
     g_object_ref_sink(G_OBJECT(d));
