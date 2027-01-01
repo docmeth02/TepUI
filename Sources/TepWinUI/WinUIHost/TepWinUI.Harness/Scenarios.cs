@@ -8090,6 +8090,8 @@ public static class Scenarios
             ctx.Expect(buttons > 100 && add.Right <= width - buttons, $"scenes.window-tabs: the strip should end before the window's buttons: {state}");
             if (last.Right <= add.Left) ctx.Expect(add.Left - last.Right < 12, $"scenes.window-tabs: + should follow the last tab: {state}");
         }
+        // The strip places its last tabs later, and much later on a slow PC.
+        for (var i = 0; i < 30 && ((TabViewItem)strip.TabItems[^1]).TransformToVisual(null).TransformPoint(default).X < 100; i++) await Task.Delay(100);
         ExpectRoom("15 tabs from the start");
         foreach (var (count, width) in new[] { (15, 1200), (15, 500), (15, 960), (7, 960), (6, 960), (8, 700), (8, 1200), (3, 1200) })
         {
@@ -9510,6 +9512,7 @@ public static class Scenarios
             passing.Add(Kinds());
         }
         await Task.Delay(900);
+        for (var i = 0; i < 40 && Kinds() != "0 stand-ins and 49 pictures"; i++) await Task.Delay(100); // longer on a busy PC
         var atRest = Kinds();
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Watch;
         ctx.Expect(lacking.Count == 0, $"canvas.many: pictures were missing in {lacking.Count} of {seen} frames, {worst} at a time: {string.Join(" | ", lacking.Take(10))}");

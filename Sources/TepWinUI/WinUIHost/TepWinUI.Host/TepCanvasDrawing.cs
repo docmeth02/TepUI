@@ -273,15 +273,18 @@ public sealed partial class TepWinUIRenderer
             standIn.Unloaded += (_, _) => { if (_standIns.Remove((layer, standIn))) layer.Children.Remove(standIn); };
         }
 
-        /// <summary>Opened comes when the file is read, and on a slow machine its pixels are drawn a frame later or more.</summary>
+        /// <summary>
+        /// Opened comes when the file is read, and its pixels are drawn some frames later, which WinUI doesn't tell. On a
+        /// slow or busy machine those are more than a few, so they stay for a while too: they look the same.
+        /// </summary>
         public void RemoveStandIns()
         {
             if (_standIns.Count == 0) return;
-            var frames = 0;
+            var (frames, opened) = (0, Environment.TickCount64);
             CompositionTarget.Rendering += AfterFrame;
             void AfterFrame(object? sender, object e)
             {
-                if (++frames < 4) return;
+                if (++frames < 4 || Environment.TickCount64 - opened < 250) return;
                 CompositionTarget.Rendering -= AfterFrame;
                 var all = _standIns.ToList();
                 _standIns.Clear();
