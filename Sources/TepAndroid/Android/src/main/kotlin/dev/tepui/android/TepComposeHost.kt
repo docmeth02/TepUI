@@ -77,14 +77,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector2D
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.invalidateMeasurement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
@@ -7944,20 +7942,46 @@ private data class TepAnimateContentSizeElement(
 private class TepAnimateContentSizeNode(
     var store: TepStore,
 ) : Modifier.Node(), LayoutModifierNode, DrawModifierNode {
-    private var lastTargetSize: IntSize? = null
-    private var animatable: Animatable<IntSize, AnimationVector2D>? = null
-    private var animJob: Job? = null
+    private class Size(var from: IntSize, var target: IntSize)
+
+    /** One for each kind of measuring: a stack is often measured twice a frame, first with as much room as it likes. */
+    private val sizes = arrayOfNulls<Size>(16)
+
+    /** The `layoutAnimationEnd` of the update that it was last animated for: each starts it once. */
+    private var startedFor = 0L
+    private var progress = Animatable(1f)
+    private var job: Job? = null
+    private var isAnimating = false
 
     override fun onReset() {
-        animJob?.cancel()
-        animJob = null
-        animatable = null
-        lastTargetSize = null
+        job?.cancel()
+        isAnimating = false
+        sizes.fill(null)
+    }
+
+    private fun shown(size: Size): IntSize {
+        if (!isAnimating) return size.target
+        val done = progress.value
+        fun between(from: Int, to: Int) = (from + (to - from) * done).roundToInt()
+        return IntSize(between(size.from.width, size.target.width), between(size.from.height, size.target.height))
+    }
+
+    private fun start(name: String) {
+        for (size in sizes) if (size != null) size.from = shown(size)
+        job?.cancel()
+        isAnimating = true
+        val next = Animatable(0f)
+        progress = next
+        job = coroutineScope.launch {
+            next.animateTo(1f, tween(parseAnimationDurationMs(name).coerceAtLeast(250)))
+            isAnimating = false
+            invalidateDraw()
+        }
     }
 
     /** While it grows or shrinks, what doesn't fit yet is cut off. */
     override fun ContentDrawScope.draw() {
-        if (animJob?.isActive == true) clipRect { this@draw.drawContent() } else drawContent()
+        if (isAnimating) clipRect { this@draw.drawContent() } else drawContent()
     }
 
     override fun MeasureScope.measure(
@@ -7965,46 +7989,27 @@ private class TepAnimateContentSizeNode(
         constraints: Constraints,
     ): MeasureResult {
         val placeable = measurable.measure(constraints)
-        val targetSize = IntSize(placeable.width, placeable.height)
-        val prev = lastTargetSize
-        val currentSize: IntSize
-        if (prev == null) {
-            lastTargetSize = targetSize
-            currentSize = targetSize
-        } else if (prev != targetSize) {
-            lastTargetSize = targetSize
-            val animName = store.layoutAnimationName
-            if (animName != null && isAttached) {
-                val dur = parseAnimationDurationMs(animName).coerceAtLeast(250)
-                val anim = animatable ?: Animatable(prev, IntSize.VectorConverter).also { animatable = it }
-                animJob?.cancel()
-                animJob = coroutineScope.launch {
-                    anim.animateTo(targetSize, animationSpec = tween(durationMillis = dur)) {
-                        invalidateMeasurement()
-                    }
-                    invalidateMeasurement()
-                }
-                currentSize = anim.value
-            } else {
-                animJob?.cancel()
-                animJob = null
-                animatable = null
-                currentSize = targetSize
-            }
-        } else {
-            val anim = animatable
-            // The job is there before its first frame, in which a second measuring can fall.
-            currentSize = if (anim != null && animJob?.isActive == true) {
-                anim.value
-            } else {
-                if (anim != null) animatable = null
-                targetSize
+        val target = IntSize(placeable.width, placeable.height)
+        val kind = (if (constraints.hasFixedWidth) 1 else 0) + (if (constraints.hasFixedHeight) 2 else 0) +
+            (if (constraints.hasBoundedWidth) 4 else 0) + (if (constraints.hasBoundedHeight) 8 else 0)
+        val size = sizes[kind] ?: Size(target, target).also { sizes[kind] = it }
+        // What the stack around it decides isn't the stack's own to animate.
+        val widthChanges = !constraints.hasFixedWidth && size.target.width != target.width
+        val heightChanges = !constraints.hasFixedHeight && size.target.height != target.height
+        if (widthChanges || heightChanges) {
+            val name = store.layoutAnimationName
+            if (name != null && isAttached && startedFor != store.layoutAnimationEnd) {
+                startedFor = store.layoutAnimationEnd
+                start(name)
             }
         }
-        val constrained = constraints.constrain(currentSize)
-        return layout(constrained.width, constrained.height) {
-            placeable.placeRelative(0, 0)
-        }
+        size.target = target
+        size.from = IntSize(
+            if (constraints.hasFixedWidth) target.width else size.from.width,
+            if (constraints.hasFixedHeight) target.height else size.from.height,
+        )
+        val current = constraints.constrain(shown(size))
+        return layout(current.width, current.height) { placeable.placeRelative(0, 0) }
     }
 }
 

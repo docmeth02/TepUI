@@ -6561,6 +6561,41 @@ class TepComposeConformanceTest {
             TepNativeViewRegistry.unregister(typeName)
         }
     }
+
+    @Test
+    fun aStackGrowsStepByStepInAnAnimatedUpdateAndAtOnceInOthers() {
+        val store = TepStore()
+        fun child(op: String, height: Int) =
+            """{ "op": "$op", "handle": 3, "widget": { "kind": "color", "fillColor": { "r": 1, "g": 0, "b": 0, "a": 1 }, "width": 100, "height": $height } }"""
+        store.applyMutationBatchJson(
+            """{ "abiVersion": 1, "mutations": [
+              { "op": "create", "handle": 1, "widget": { "kind": "vStack" } },
+              { "op": "create", "handle": 2, "widget": { "kind": "vStack" } }, ${child("create", 50)},
+              { "op": "create", "handle": 4, "widget": { "kind": "text", "text": "Below" } },
+              { "op": "setChildren", "handle": 2, "children": [3] }, { "op": "setChildren", "handle": 1, "children": [2, 4] },
+              { "op": "setRoot", "handle": 1 } ] }""",
+        )
+        composeRule.setContent { MaterialTheme(colorScheme = lightColorScheme()) { TepComposeHost(store = store, bridge = RecordingBridge()) } }
+        composeRule.waitForIdle()
+        fun below() = composeRule.onNodeWithText("Below").fetchSemanticsNode().boundsInRoot.top
+        val start = below()
+        composeRule.mainClock.autoAdvance = false
+        fun change(height: Int, animation: String): List<Float> {
+            val before = below()
+            composeRule.runOnUiThread {
+                store.applyMutationBatchJson("""{ "abiVersion": 1$animation, "mutations": [ ${child("update", height)} ] }""")
+            }
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            return List(40) { composeRule.mainClock.advanceTimeByFrame(); below() - before }
+        }
+        val steps = change(250, """, "animationName": "easeInOut(0.4)" """)
+        val whole = steps.last()
+        assertTrue("$steps", whole > 150 && steps.zipWithNext().all { (a, b) -> b >= a } && steps.count { it > 0 && it < whole } > 8)
+        composeRule.mainClock.advanceTimeBy(1000)
+        Thread.sleep(450) // the animation's end is told by the clock of the system
+        val jump = change(50, "")
+        assertTrue("$jump", jump.drop(2).all { it == jump.last() } && below() == start)
+    }
 }
 
 /** The app's own overflow menu. */

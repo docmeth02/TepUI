@@ -547,7 +547,10 @@ class TepStore {
 
     /** The same, until it is over: read lazily in layout so starting/ending animations never recomposes stacks. */
     var layoutAnimationName: String? = null
-    private var layoutAnimationEnd = 0L
+
+    /** When that is; each animated update has its own. */
+    var layoutAnimationEnd = 0L
+        private set
 
     /** The widget last scrolled to, for lists, which may first have to compose its row. */
     var scrollTarget by mutableStateOf<Pair<Long, TepScrollRequest>?>(null)
