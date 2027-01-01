@@ -1040,8 +1040,8 @@ package final class GTK4AdwaitaBackend: TepBackend {
     private static let baseAdwaitaHarmonyCSS = """
     list.tepui-list > row.tepui-list-row { padding: 8px 12px; }
     row.tepui-list-row > button.tepui-link { font-weight: inherit; min-height: 0; margin: -8px -12px; padding: 8px 12px; }
-    /* A link in the boxes of a context menu and of swipe actions fills the row all the same. */
-    row.tepui-list-row > .tepui-holds-link { margin: -8px -12px; }
+    /* A link in the boxes of a context menu and of swipe actions fills the row all the same. In a sidebar, it does so itself. */
+    list:not(.navigation-sidebar) > row.tepui-list-row > .tepui-holds-link { margin: -8px -12px; }
     .tepui-holds-link > button.tepui-link { font-weight: inherit; min-height: 0; padding: 8px 12px; }
     button.tepui-plain { font-weight: inherit; }
     .tepui-section-header { margin-bottom: 6px; }

@@ -5572,6 +5572,39 @@ struct GTK4LiveBackendTests {
         }
     }
 
+    @Test("The rows of a sidebar are in the same place with a selection menu as without one")
+    func sidebarWithSelectionMenu() async throws {
+        func places(hasMenu: Bool) async -> [CGRect] {
+            let backend = GTK4AdwaitaBackend()
+            let reconciler = Reconciler(backend: backend)
+            let list = List(selection: .constant("a")) {
+                Section("Letters") { ForEach(["a", "b"], id: \.self) { Text($0) } }
+            }
+            .listStyle(.sidebar)
+            if hasMenu {
+                reconciler.mount(list.contextMenu(forSelectionType: String.self) { _ in Button("Delete") {} })
+            } else {
+                reconciler.mount(list)
+            }
+            var found: [CGRect] = []
+            await backend.withLiveTestWindow(width: 300, height: 200) {
+                for _ in 0..<15 {
+                    GTK4MainQueueBridge.iteratePendingMainLoopEvents()
+                    try? await Task.sleep(for: .milliseconds(17))
+                }
+                found = ["a", "b"].compactMap { text in
+                    backend.liveWidgets.first { $0.value.properties.text == text }.map { backend.livePlace(of: $0.key) }
+                }
+            }
+            reconciler.unmount()
+            return found
+        }
+        guard GTK4AdwaitaBackend().isLiveDisplayActive else { return }
+        let plain = await places(hasMenu: false), withMenu = await places(hasMenu: true)
+        #expect(plain.count == 2 && plain.allSatisfy { $0.width > 0 })
+        #expect(zip(plain, withMenu).allSatisfy { abs($0.minX - $1.minX) < 1 && abs($0.minY - $1.minY) < 1 }, "\(plain) \(withMenu)")
+    }
+
     @Test("A table's row opens the table's menu and acts on a double click, also beside the text")
     func tableSelectionMenu() async throws {
         struct Person: Identifiable { let id: String; let age: Int }
