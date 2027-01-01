@@ -424,6 +424,10 @@ If either rule is broken, the C-ABI entry points return NULL (or 0 for session c
 - **Short scratch path.** CI builds with `swift build --scratch-path C:\tepui\build`. Building in a long or space-containing path (for example under `C:\Users\<First Last>\Documents`) works, but keeping `.build` short avoids `MAX_PATH` trouble in dependencies.
 - **Transient "permission denied" on first build.** A clean build can fail once with `failed file status check: could not access path ...\.build\out\v5\units\...: permission denied`. This is a file-locking race in the index store between parallel compile jobs, sometimes made worse by antivirus scanning. Re-run the build. If it recurs, exclude the scratch path from real-time scanning.
 - **`wchar_t` warning noise.** Swift 6.4.x on Windows prints `reference to type 'wchar_t' broken by a context change` warnings for `WinSDK`. They come from the toolchain and can be ignored.
+- **The compiler stops with `LocalDiscriminator is set multiple times`.** Swift 6.4.3's toolchain with assertions does so for a
+  closure inside one that takes a `$item`, as in `List($items) { $item in HStack { Text(item.name) } }`. It is a fault of the
+  compiler and needs no TepUI. Give the row a view of its own with a `@Binding`, or build with
+  `-Xswiftc -Xfrontend -Xswiftc -disable-ast-verifier`.
 
 ### Finding out why a view is updated
 
