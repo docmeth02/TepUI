@@ -967,6 +967,20 @@ public struct AxisMarks: ChartAxisContent, Sendable {
         self.init(position, values.values, parts: { parts($0) })
     }
 
+    nonisolated public init<A: ChartAxisContent>(
+        preset: AxisMarkPreset = .automatic, position: AxisMarkPosition = .automatic, values: AxisMarkValues = .automatic,
+        @ChartAxisContentBuilder content: @escaping () -> A
+    ) {
+        self.init(preset: preset, position: position, values: values) { _ in content() }
+    }
+
+    nonisolated public init<A: ChartAxisContent, Value: Plottable>(
+        preset: AxisMarkPreset = .automatic, position: AxisMarkPosition = .automatic, values: [Value],
+        @ChartAxisContentBuilder content: @escaping () -> A
+    ) {
+        self.init(preset: preset, position: position, values: values) { _ in content() }
+    }
+
     nonisolated public init<A: ChartAxisContent, Value: Plottable>(
         preset: AxisMarkPreset = .automatic, position: AxisMarkPosition = .automatic, values: [Value],
         @ChartAxisContentBuilder content: @escaping (AxisValue) -> A

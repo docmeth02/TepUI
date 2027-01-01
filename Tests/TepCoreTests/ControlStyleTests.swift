@@ -285,12 +285,20 @@ struct ControlStyleTests {
     @Test("A stepper with a format shows its value in a field")
     func stepper() throws {
         let backend = mount(Sized())
-        let stepper = try #require(backend.findFirst(kind: .stepper)).handle
-        backend.setDoubleValue(stepper, value: 13)
+        func button(_ name: String) throws -> MockBackend.WidgetRecord {
+            let found = backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.accessibilityLabel == name }.first
+            return try #require(found)
+        }
+        // Not the host's stepper, which has a field of its own on Linux and Windows.
+        #expect(backend.findFirst(kind: .stepper) == nil)
+        backend.tap(try button("Increment").handle)
         let field = try #require(backend.findFirst(kind: .textField))
         #expect(field.descriptor.properties.text == "13")
         backend.enterText(field.handle, text: "7")
-        #expect(backend.findFirst(kind: .stepper)?.descriptor.properties.doubleValue == 7)
+        backend.tap(try button("Decrement").handle)
+        #expect(backend.findFirst(kind: .textField)?.descriptor.properties.text == "6")
+        backend.enterText(field.handle, text: "1")
+        #expect(try button("Decrement").descriptor.properties.isDisabled == true && button("Increment").descriptor.properties.isDisabled != true)
     }
 
     @Test("Styles without a body of their own reach the control by name")

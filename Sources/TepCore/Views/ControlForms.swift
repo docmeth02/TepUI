@@ -288,12 +288,12 @@ struct _StepButtons<LabelView: View>: View {
                 label
                 Spacer(minLength: 8)
             }
-            button("minus", Text("Decrement"), steps.decrement)
-            button("plus", Text("Increment"), steps.increment)
+            button("minus", Text("Decrement"), steps.decrement, steps.room().down)
+            button("plus", Text("Increment"), steps.increment, steps.room().up)
         }
     }
 
-    private func button(_ image: String, _ name: Text, _ step: (@MainActor () -> Void)?) -> some View {
+    private func button(_ image: String, _ name: Text, _ step: (@MainActor () -> Void)?, _ canStep: Bool) -> some View {
         Button {
             steps.editingChanged(true)
             step?()
@@ -301,7 +301,7 @@ struct _StepButtons<LabelView: View>: View {
         } label: {
             Image(systemName: image)
         }
-        .disabled(step == nil)
+        .disabled(step == nil || !canStep)
         .accessibilityLabel(name)
     }
 }
@@ -310,6 +310,8 @@ struct _StepActions {
     let increment: (@MainActor () -> Void)?
     let decrement: (@MainActor () -> Void)?
     let editingChanged: @MainActor (Bool) -> Void
+    /// Whether the value isn't at its limits yet.
+    var room: @MainActor () -> (down: Bool, up: Bool) = { (true, true) }
 }
 
 // The steps aren't marked as on the main actor, though they run there: the compiler can't make sense
@@ -380,18 +382,27 @@ extension Stepper {
             self.init(value: number, in: bounds as? ClosedRange<Double>, step: step, label: { label })
             self.editingChanged = editingChanged
         } else {
-            nonisolated(unsafe) let bounds = bounds, step = step
-            func move(_ way: V.Stride) -> @MainActor () -> Void {
-                nonisolated(unsafe) let way = way
-                return {
-                    let next = value.wrappedValue.advanced(by: way)
-                    value.wrappedValue = bounds.map { min(max(next, $0.lowerBound), $0.upperBound) } ?? next
-                }
-            }
-            var back = step
-            back.negate()
-            self.init(label, steps: _StepActions(increment: move(step), decrement: move(back), editingChanged: editingChanged))
+            self.init(buttonsFor: value, bounds, step, label, editingChanged)
         }
+    }
+
+    nonisolated fileprivate init<V: Strideable>(
+        buttonsFor value: Binding<V>, _ bounds: ClosedRange<V>?, _ step: V.Stride, _ label: LabelView,
+        _ editingChanged: @escaping @MainActor (Bool) -> Void
+    ) {
+        nonisolated(unsafe) let bounds = bounds, step = step
+        func move(_ way: V.Stride) -> @MainActor () -> Void {
+            nonisolated(unsafe) let way = way
+            return {
+                let next = value.wrappedValue.advanced(by: way)
+                value.wrappedValue = bounds.map { min(max(next, $0.lowerBound), $0.upperBound) } ?? next
+            }
+        }
+        var back = step
+        back.negate()
+        self.init(label, steps: _StepActions(
+            increment: move(step), decrement: move(back), editingChanged: editingChanged,
+            room: { bounds.map { (value.wrappedValue > $0.lowerBound, value.wrappedValue < $0.upperBound) } ?? (true, true) }))
     }
 }
 
@@ -939,17 +950,14 @@ extension Stepper {
         value: Binding<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F, @ViewBuilder label: () -> L,
         onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
     ) where F.FormatInput: Strideable, F.FormatOutput == String, LabelView == _LabelAndField<L> {
-        self.init(value: value, step: step, label: {
-            _LabelAndField(label: label(), field: TextField("", value: value, format: format))
-        }, onEditingChanged: onEditingChanged)
+        // The native controls of Linux and Windows have a field of their own, which knows no formats.
+        self.init(buttonsFor: value, nil, step, _LabelAndField(label: label(), field: TextField("", value: value, format: format)), onEditingChanged)
     }
 
     public init<F: ParseableFormatStyle, L: View>(
         value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>, step: F.FormatInput.Stride = 1, format: F,
         @ViewBuilder label: () -> L, onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
     ) where F.FormatInput: Strideable, F.FormatOutput == String, LabelView == _LabelAndField<L> {
-        self.init(value: value, in: bounds, step: step, label: {
-            _LabelAndField(label: label(), field: TextField("", value: value, format: format))
-        }, onEditingChanged: onEditingChanged)
+        self.init(buttonsFor: value, bounds, step, _LabelAndField(label: label(), field: TextField("", value: value, format: format)), onEditingChanged)
     }
 }

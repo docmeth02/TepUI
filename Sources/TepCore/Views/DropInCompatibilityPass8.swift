@@ -323,6 +323,10 @@ public extension View {
         _SensoryFeedbackView(content: self, trigger: trigger, feedback: feedback)
     }
 
+    func sensoryFeedback<T: Equatable>(trigger: T, _ feedback: @escaping @MainActor () -> SensoryFeedback?) -> some View {
+        _SensoryFeedbackView(content: self, trigger: trigger, feedback: { _, _ in feedback() })
+    }
+
     /// `.disabled`: a menu stays open when one of these buttons or toggles in it is chosen.
     nonisolated func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> some View {
         #if os(Linux)

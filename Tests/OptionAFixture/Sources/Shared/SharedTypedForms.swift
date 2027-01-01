@@ -88,6 +88,8 @@ struct TypedGestureForms: View {
                     .gesture(SpatialTapGesture(count: 1, coordinateSpace: .named("page")).onEnded { place = $0.location })
                     .sensoryFeedback(.impact(weight: .heavy, intensity: 0.5), trigger: place)
                 MultiButtons(picked: $picked)
+                    .sensoryFeedback(trigger: place) { .success }
+                    .sensoryFeedback(trigger: place) { old, new in old == new ? nil : .warning }
             }
             .drawingGroup(opaque: true, colorMode: .linear)
             .coordinateSpace(.named("page"))
@@ -154,6 +156,8 @@ struct TypedChartForms: View {
             PointMark(x: .value("Size", 4.0))
             PointMark(y: .value("Size", 4.0))
         }
+        .chartXAxis { AxisMarks { AxisGridLine(); AxisValueLabel() } }
+        .chartYAxis { AxisMarks(values: [1, 2]) { AxisGridLine() } }
         .chartXAxisStyle { $0.background(.blue.opacity(0.1)) }
         .chartSymbolScale(["A": Circle(), "B": Circle()])
     }
