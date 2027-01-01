@@ -52,6 +52,7 @@ public struct SecureField: _ControlView {
         props.placeholder = placeholder
         props.text = text.wrappedValue
         modifiers.applying(to: &props, environment: environment)
+        _LabeledFields.leaveFontAroundList(&props, modifiers, environment)
         if props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle.flatMap { $0.isEmpty ? nil : $0 } }
         _LabeledFields.limit(&props, of: node, in: environment)
         if let promptTitle, !promptTitle.isEmpty, props.accessibilityLabel == nil { props.accessibilityLabel = promptTitle }

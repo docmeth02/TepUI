@@ -817,6 +817,10 @@ public sealed partial class TepWinUIRenderer
         }
         var wraps = parent.Kind is "group" or "searchBar" or "contextMenu" or "swipeActions" || IsPresentationKind(parent.Kind); // child fills the wrapper
         if (parent.Kind is "vStack" or "hStack" or "lazyVGrid" or "lazyHGrid") SyncSectionParts(parent, childHandles);
+        // The menu got its style before it was known to be in a row's handle.
+        if (IsRowHandle(parent.Handle))
+            foreach (var child in childHandles)
+                if (TryGetContentElement(child, out var menu) && menu is DropDownButton { Padding.Left: 0 } grip) grip.Padding = RowHandlePadding;
         // A split view's columns center their content like a window, unless it takes all the space.
         var alignX = parent.Kind is "vStack" or "zStack" or "window" or "navigationSplitView" or "inspector" || wraps;
         var alignY = parent.Kind is "hStack" or "zStack" or "navigationSplitView" or "inspector" || wraps;
@@ -2087,6 +2091,9 @@ public sealed partial class TepWinUIRenderer
                 || element is TextBox or PasswordBox or RichEditBox) && element is Control titled)
                 SyncTitleFont(titled, node, Control.FontSizeProperty, Control.FontWeightProperty, Control.FontFamilyProperty, Control.FontStyleProperty, Control.IsTextScaleFactorEnabledProperty);
 
+            if (node.Kind == "searchBar" && element is Grid { Children: [AutoSuggestBox field, ..] })
+                SyncTitleFont(field, node, Control.FontSizeProperty, Control.FontWeightProperty, Control.FontFamilyProperty, Control.FontStyleProperty, Control.IsTextScaleFactorEnabledProperty);
+
             switch (element)
             {
                 case TextBlock tb:
@@ -2395,11 +2402,7 @@ public sealed partial class TepWinUIRenderer
                 case ComboBox combo:
                     combo.Header = VisibleLabel(node);
                     NameHiddenLabel(combo, node);
-                    // A new list clears the selection, and with it the text the box is sized for.
-                    if (node.Options is not null && !(combo.ItemsSource is IReadOnlyList<string> shown && shown.SequenceEqual(node.Options)))
-                    {
-                        combo.ItemsSource = node.Options;
-                    }
+                    if (node.Options is not null) SetChoices(combo, node.Options);
                     if (node.SelectedIndex >= 0 && node.Options is not null && node.SelectedIndex < node.Options.Count)
                     {
                         combo.SelectedIndex = node.SelectedIndex;

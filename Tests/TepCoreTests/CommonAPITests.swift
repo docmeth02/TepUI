@@ -53,6 +53,38 @@ struct CommonAPITests {
         #expect(Anchor<CGPoint>.Source.point(CGPoint(x: 1, y: 2)).place(frame) == CGPoint(x: 11, y: 12))
     }
 
+    @Test("A font around a List is for its search field, and not for a text field in a row")
+    func fontsAroundLists() throws {
+        struct Page: View {
+            @State var text = "abc"
+            var body: some View {
+                VStack {
+                    List {
+                        TextField("Outer", text: $text)
+                        SecureField("Secret", text: $text)
+                        TextField("Own", text: $text).font(.title)
+                        HStack { TextField("Row", text: $text) }.font(.caption)
+                        Text("Label")
+                    }
+                    .searchable(text: $text, prompt: "Search")
+                    TextField("Beside", text: $text)
+                }
+                .font(.system(size: 31))
+            }
+        }
+        let backend = MockBackend(autoFlush: true)
+        Reconciler(backend: backend).mount(Page())
+        func font(_ placeholder: String) throws -> Font? {
+            try #require(backend.findWidgets { $0.descriptor.properties.placeholder == placeholder || $0.descriptor.properties.searchPrompt == placeholder }.first).descriptor.properties.font
+        }
+        #expect(try font("Search") == .system(size: 31))
+        #expect(try font("Beside") == .system(size: 31))
+        #expect(try font("Outer") == nil)
+        #expect(try font("Secret") == nil)
+        #expect(try font("Own") == .title)
+        #expect(try font("Row") == .caption)
+    }
+
     @Test("transformPreference changes what is inside, and nothing beside it")
     func transformedPreference() {
         var total = 0
@@ -131,12 +163,7 @@ struct CommonAPITests {
         func draggable() -> Int { backend.findWidgets { $0.descriptor.properties.dragPayload != nil }.count }
         backend.drainFlushes()
         reconciler.flushIfNeeded()
-        #if os(Windows)
-        let up = "↑", down = "↓"
-        #else
-        let up = "Move Up", down = "Move Down"
-        #endif
-        #expect(count("Delete") == 2 && count(up) == 2 && count(down) == 2 && draggable() == 2)
+        #expect(count("Delete") == 2 && count("Move Up") == 2 && count("Move Down") == 2 && draggable() == 2)
         model.isLocked = false
         backend.drainFlushes()
         reconciler.flushIfNeeded()

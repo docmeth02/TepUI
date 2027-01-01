@@ -484,12 +484,18 @@ public func tepui_demo_create_winui_lone_extra_session() -> UInt64 {
 
 private struct FieldFontsDemoView: View {
     @State private var text = "abcd"
-    @State private var styled = AttributedString("Plain and ") + Self.bold
+    @State private var styled = AttributedString("Plain and ") + Self.bold + Self.part(" serif ", font: "Georgia") + Self.part("abcd", font: "Tep Blocks")
     @State private var hasFonts = true
 
     private static var bold: AttributedString {
         var part = AttributedString("bold")
         part.inlinePresentationIntent = .stronglyEmphasized
+        return part
+    }
+
+    private static func part(_ text: String, font: String) -> AttributedString {
+        var part = AttributedString(text)
+        part[AttributeScopes.TepTextAttributes.FontAttribute.self] = .custom(font, size: 20)
         return part
     }
 
@@ -506,6 +512,11 @@ private struct FieldFontsDemoView: View {
             .font(hasFonts ? .system(size: 20, weight: .semibold).italic() : nil)
             TextField("Blocks", text: $text).font(hasFonts ? .custom("Tep Blocks", size: 20) : nil).accessibilityIdentifier("blocks")
             TextField("Usual", text: $text).accessibilityIdentifier("usual")
+            List { TextField("Row", text: $text).accessibilityIdentifier("row") }
+                .frame(height: 60)
+                .searchable(text: $text, prompt: "Search")
+                .frame(height: 130)
+                .font(hasFonts ? .system(size: 20, weight: .semibold).italic() : nil)
             Button("Switch fonts") { hasFonts.toggle() }
         }
         .padding(16)
@@ -1641,4 +1652,52 @@ public func tepui_demo_create_winui_launch_session() -> UInt64 {
     TepUIThread.withUIThread {
         TepWinUISessionRegistry.shared.createSession { TepLaunchDemoView() }
     } ?? 0
+}
+
+/// A picker whose choices the app changes while its list may be open.
+private struct TepChangingPickerDemoView: View {
+    @State private var choices = ["Oslo", "Paris", "Quito"]
+    @State private var chosen = "Paris"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("City", selection: $chosen) {
+                ForEach(choices, id: \.self) { Text($0).tag($0) }
+            }
+            Button("Add First") { choices.insert("Accra", at: 0) }
+            Button("Remove Last") { choices.removeLast() }
+            Text(verbatim: "Chosen \(chosen) of \(choices.count)")
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_changingpicker_session")
+public func tepui_demo_create_winui_changingpicker_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepChangingPickerDemoView() } } ?? 0
+}
+
+/// A list in edit mode: each row ends in a trash can and a handle.
+private struct TepEditRowsDemoView: View {
+    @State private var mode = EditMode.active
+    @State private var names = ["Ash", "Beech", "Cedar", "Oak"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            List {
+                ForEach(names, id: \.self) { Text($0) }
+                    .onDelete { names.remove(atOffsets: $0) }
+                    .onMove { names.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .environment(\.editMode, $mode)
+            .frame(height: 260)
+            Text(verbatim: "Order \(names.joined(separator: " "))")
+        }
+        .padding()
+    }
+}
+
+@_cdecl("tepui_demo_create_winui_editrows_session")
+public func tepui_demo_create_winui_editrows_session() -> UInt64 {
+    TepUIThread.withUIThread { TepWinUISessionRegistry.shared.createSession { TepEditRowsDemoView() } } ?? 0
 }

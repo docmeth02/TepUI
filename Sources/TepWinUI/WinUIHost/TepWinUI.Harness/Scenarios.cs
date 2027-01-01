@@ -272,6 +272,12 @@ public static class Scenarios
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_listkeyslong_session();
 
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_changingpicker_session();
+
+    [DllImport("TepApp")]
+    private static extern ulong tepui_demo_create_winui_editrows_session();
+
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
     private static extern ulong tepui_demo_create_winui_dragitems_session();
     [DllImport("TepApp", CallingConvention = CallingConvention.Cdecl)]
@@ -514,6 +520,8 @@ public static class Scenarios
         ["stackframes"] = new Scenario("stackframes", tepui_demo_create_winui_stackframes_session, CheckStackFramesAsync),
         ["spokenactions"] = new Scenario("spokenactions", tepui_demo_create_winui_spokenactions_session, CheckSpokenActionsAsync),
         ["sliders"] = new Scenario("sliders", tepui_demo_create_winui_sliders_session, CheckSlidersAsync),
+        ["changingpicker"] = new Scenario("changingpicker", tepui_demo_create_winui_changingpicker_session, CheckChangingPickerAsync),
+        ["editrows"] = new Scenario("editrows", tepui_demo_create_winui_editrows_session, CheckEditRowsAsync),
         ["listkeyslong"] = new Scenario("listkeyslong", tepui_demo_create_winui_listkeyslong_session, CheckListKeysLongAsync),
         ["listkeys"] = new Scenario("listkeys", tepui_demo_create_winui_listkeys_session, CheckListKeysAsync),
         ["movingrows"] = new Scenario("movingrows", tepui_demo_create_winui_movingrows_session, CheckMovingRowsAsync),
@@ -1839,6 +1847,21 @@ public static class Scenarios
         string FontOf(string id) => Identified(ctx, id) is Control field
             ? $"{field.FontSize} {field.FontWeight.Weight} {field.FontStyle} {field.FontFamily.Source.Split(',')[0]}" : "missing";
         void Has(string id, string font) => ctx.Expect(FontOf(id) == font, $"controls.field-font: '{id}' should have {font}, not {FontOf(id)}");
+        // The field in the box is what shows the text.
+        void SearchHas(string font)
+        {
+            var field = ctx.Find<AutoSuggestBox>(_ => true) is { } box ? VisualTreeDump.Walk(box).OfType<TextBox>().FirstOrDefault() : null;
+            var its = field is null ? "missing" : $"{field.FontSize} {field.FontWeight.Weight} {field.FontStyle} {field.FontFamily.Source.Split(',')[0]}";
+            ctx.Expect(its == font, $"controls.search-font: the search field should have {font}, not {its}");
+        }
+        void PartsHaveTheirFonts()
+        {
+            if (Identified(ctx, "styled") is not RichEditBox { Document: var document }) return;
+            document.GetRange(21, 25).GetRect(Microsoft.UI.Text.PointOptions.ClientCoordinates, out var blocks, out _);
+            var (serif, own) = (document.GetRange(15, 20).CharacterFormat, document.GetRange(21, 25).CharacterFormat);
+            ctx.Expect(serif.Name == "Georgia" && serif.Size == 15 && Math.Abs(blocks.Width - 80) < 2,
+                $"controls.field-font: parts of an editor in a font of the PC and in the app's own ({serif.Name} {serif.Size}, {own.Name} {blocks.Width})");
+        }
         var usual = FontOf("usual"); // which font that is depends on the PC
         async Task CheckAsync()
         {
@@ -1846,10 +1869,13 @@ public static class Scenarios
             Has("code", "14 400 Normal Cascadia Mono");
             Has("secret", "24 600 Normal Segoe UI Variable");
             foreach (var id in new[] { "inside", "editor", "styled" }) Has(id, "20 600 Italic Segoe UI Variable");
+            SearchHas("20 600 Italic Segoe UI Variable");
+            Has("row", usual); // none from outside of the list
             // What is drawn: the letters of the app's own font are as wide as they are high.
             if (Identified(ctx, "blocks") is TextBox blocks)
                 ctx.Expect(Math.Abs(blocks.GetRectFromCharacterIndex(3, true).X - blocks.GetRectFromCharacterIndex(0, false).X - 80) < 2,
                     $"controls.field-font: the app's own font in a field ({blocks.GetRectFromCharacterIndex(3, true).X - blocks.GetRectFromCharacterIndex(0, false).X})");
+            PartsHaveTheirFonts();
             if (Identified(ctx, "styled") is RichEditBox { Document: var document })
             {
                 var (plain, bold) = (document.GetRange(0, 5).CharacterFormat, document.GetRange(10, 14).CharacterFormat);
@@ -1863,9 +1889,11 @@ public static class Scenarios
         await ctx.CaptureAsync("fonts");
         await ctx.InvokeButtonAsync("Switch fonts");
         await Task.Delay(200);
-        foreach (var id in new[] { "title", "code", "secret", "inside", "editor", "styled", "blocks" }) Has(id, usual);
+        foreach (var id in new[] { "title", "code", "secret", "inside", "editor", "styled", "blocks", "row" }) Has(id, usual);
+        SearchHas(usual);
         if (Identified(ctx, "styled") is RichEditBox box)
             ctx.Expect(box.Document.GetRange(0, 5).CharacterFormat is { Size: 10.5f, Weight: 400 }, $"controls.field-font: the parts without it ({box.Document.GetRange(0, 5).CharacterFormat.Size})");
+        PartsHaveTheirFonts();
         await ctx.CaptureAsync("usual");
         await ctx.InvokeButtonAsync("Switch fonts");
         await Task.Delay(200);
@@ -3057,6 +3085,42 @@ public static class Scenarios
         ctx.Expect(part.Value > 0.51 && part.Value < 1, $"controls.slider: the thumb should have followed the pointer (at {part.Value})");
     }
 
+    /// <summary>TepChangingPickerDemoView: the choices of a picker change while its list is open.</summary>
+    private static async Task CheckChangingPickerAsync(HarnessContext ctx)
+    {
+        var combo = ctx.Find<ComboBox>(_ => true);
+        if (combo is null)
+        {
+            ctx.Expect(false, "picker.changing: expected a ComboBox");
+            return;
+        }
+        ComboBoxItem[] Rows() => ctx.AllIncludingPopups().OfType<ComboBoxItem>().Where(row => row.IsLoaded).ToArray();
+        void Expect(string rows, string? highlighted, string text, string why)
+        {
+            var shown = string.Join(",", Rows().Select(VisualTreeDump.TextOf));
+            var focus = Rows().Where(row => row.FocusState != FocusState.Unfocused).Select(VisualTreeDump.TextOf).FirstOrDefault();
+            ctx.Expect(combo.IsDropDownOpen && shown == rows && focus == highlighted, $"picker.changing: {why}: open with '{rows}' at '{highlighted}', not {combo.IsDropDownOpen} with '{shown}' at '{focus}'");
+            ctx.ExpectText(text);
+            ctx.Expect(combo.SelectedItem as string == "Paris", $"picker.changing: {why}: the box should show Paris, not '{combo.SelectedItem}'");
+        }
+        combo.IsDropDownOpen = true;
+        await Task.Delay(500);
+        Rows().FirstOrDefault(row => VisualTreeDump.TextOf(row) == "Oslo")?.Focus(FocusState.Keyboard);
+        Expect("Oslo,Paris,Quito", "Oslo", "Chosen Paris of 3", "at first");
+        await ctx.InvokeButtonAsync("Add First");
+        await Task.Delay(300);
+        Expect("Accra,Oslo,Paris,Quito", "Oslo", "Chosen Paris of 4", "with one more above");
+        await ctx.CaptureAsync("open");
+        await ctx.InvokeButtonAsync("Remove Last");
+        await Task.Delay(300);
+        Expect("Accra,Oslo,Paris", "Oslo", "Chosen Paris of 3", "with the last one gone");
+        combo.IsDropDownOpen = false;
+        await Task.Delay(300);
+        var box = VisualTreeDump.Walk(combo).OfType<TextBlock>().FirstOrDefault(t => t.Text == "Paris");
+        ctx.Expect(box is { ActualWidth: > 20 }, "picker.changing: closed, the box should show Paris again");
+        await ctx.CaptureAsync("closed");
+    }
+
     /// <summary>TepListKeysLongDemoView: the same keys past headers and rows that aren't built yet.</summary>
     private static async Task CheckListKeysLongAsync(HarnessContext ctx)
     {
@@ -3313,6 +3377,43 @@ public static class Scenarios
         await Drag(At("Right"), At("Left"));
         await ctx.ExpectSoonAsync("Buttons Right Left", "lists.move: rows that are buttons should move too");
         ctx.ExpectText("Chosen Two"); // a drag is no press
+    }
+
+    /// <summary>TepEditRowsDemoView: the trash can and the handle at the end of a row that is edited.</summary>
+    private static async Task CheckEditRowsAsync(HarnessContext ctx)
+    {
+        List<ButtonBase> Named(string name) => ctx.All().OfType<ButtonBase>().Where(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == name)
+            .OrderBy(b => ctx.BoundsOf(b).Top).ToList();
+        var (deletes, handles) = (Named("Delete"), Named("Move"));
+        ctx.Expect(deletes.Count == 4 && handles.Count == 4, $"lists.editing: each row should have a trash can and a handle ({deletes.Count}, {handles.Count})");
+        if (deletes.Count != 4 || handles.Count != 4) return;
+        var (row, trash, handle) = (ctx.BoundsOfText("Ash")!.Value, ctx.BoundsOf(deletes[0]), ctx.BoundsOf(handles[0]));
+        ctx.Expect(trash.Left > row.Right && handle.Left >= trash.Right && Math.Abs(trash.Top + trash.Height / 2 - row.Top - row.Height / 2) < 3,
+            $"lists.editing: they should be at the row's end ({row.Right:F0}, {trash.Left:F0}, {handle.Left:F0})");
+        ctx.Expect(handle.Width >= 28 && handle.Height >= 28, $"lists.editing: the handle should be large enough to take hold of ({handle})");
+        ctx.Expect(trash.Width < 60 && handle.Width < 60, $"lists.editing: as symbols, without words ({trash.Width:F0}, {handle.Width:F0})");
+        await ctx.CaptureAsync("rows");
+
+        await ctx.InvokeAsync(deletes[1], "the trash can of Beech");
+        await ctx.ExpectSoonAsync("Order Ash Cedar Oak", "lists.editing: the trash can deletes its row");
+
+        // The handle is a menu for the keyboard and screen readers.
+        if (Named("Move").FirstOrDefault() is DropDownButton { Flyout: { } menu } first)
+        {
+            menu.ShowAt(first);
+            await Task.Delay(300);
+            await ctx.InvokePopupButtonAsync("Move Down");
+            await ctx.ExpectSoonAsync("Order Cedar Ash Oak", "lists.editing: the handle's menu moves the row");
+        }
+        else ctx.Expect(false, "lists.editing: the handle should open a menu");
+        await Task.Delay(300);
+
+        using var mouse = ctx.TakeMouse();
+        if (mouse is null) { ctx.Expect(false, "lists.editing: the harness window is not in the foreground, so the mouse was not used"); return; }
+        var (from, to) = (ctx.BoundsOf(Named("Move")[0]), ctx.BoundsOfText("Oak")!.Value);
+        await DragAsync(ctx, mouse, new(from.Left + from.Width / 2, from.Top + from.Height / 2), new(from.Left + from.Width / 2, to.Bottom + 2));
+        await ctx.ExpectSoonAsync("Order Ash Oak Cedar", "lists.editing: the handle drags its row");
+        await ctx.CaptureAsync("moved");
     }
 
     private static async Task DragAsync(HarnessContext ctx, HarnessMouse mouse, Windows.Foundation.Point from, Windows.Foundation.Point to)
