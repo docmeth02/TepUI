@@ -286,7 +286,7 @@ struct _StepButtons<LabelView: View>: View {
         HStack(spacing: 8) {
             if let label {
                 label
-                Spacer(minLength: 8)
+                if !(label is any _StepperField) { Spacer(minLength: 8) }
             }
             button("minus", Text("Decrement"), steps.decrement, steps.room().down)
             button("plus", Text("Increment"), steps.increment, steps.room().up)
@@ -901,16 +901,26 @@ extension ContentUnavailableView where Label == TepCore.Label<Text, Image>, Desc
 }
 
 /// A stepper's own label, and a field with its value.
-public struct _LabelAndField<LabelView: View>: View {
+public struct _LabelAndField<LabelView: View>: View, _StepperField {
     nonisolated(unsafe) let label: LabelView
     let field: TextField<Text>
+    var hidesLabel = false
 
     public var body: some View {
         HStack {
-            label
-            field.frame(width: 72).multilineTextAlignment(.trailing)
+            if !hidesLabel {
+                label
+                Spacer(minLength: 8)
+            }
+            let name = _labelText(of: label)
+            field.frame(width: 72).multilineTextAlignment(.trailing).accessibilityLabel(Text(verbatim: name), isEnabled: !name.isEmpty)
         }
     }
+}
+
+/// What a stepper shows beside its buttons, if that isn't only a label: the value stays when the label is hidden.
+protocol _StepperField {
+    var hidesLabel: Bool { get set }
 }
 
 extension Stepper where LabelView == _LabelAndField<Text> {

@@ -1488,20 +1488,7 @@ package final class Reconciler {
     }
 
     func replaceChildren(of node: ViewNode, with newChildren: [ViewNode]) {
-        if node.children.count == newChildren.count {
-            if newChildren.count == 1, node.children[0] === newChildren[0] {
-                return
-            }
-            if newChildren.isEmpty {
-                return
-            }
-            var same = true
-            for idx in 0..<newChildren.count where node.children[idx] !== newChildren[idx] {
-                same = false
-                break
-            }
-            if same { return }
-        }
+        if node.childrenByIdentity.count == newChildren.count, node.children.elementsEqual(newChildren, by: ===) { return }
         let newIdentitySet = Set(newChildren.map(\.identity))
         for oldChild in node.children where !newIdentitySet.contains(oldChild.identity) {
             if !letLeave(oldChild, from: node) { unmountNode(oldChild) }

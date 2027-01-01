@@ -263,8 +263,13 @@ public struct Stepper<LabelView: View>: _ControlView {
         if let steps {
             reconciler.releaseWidget(of: node)
             let id = node.identity.appending(.slot(1))
+            var label = hidesLabel ? nil : customLabel
+            if hidesLabel, var field = customLabel as? any _StepperField {
+                field.hidesLabel = true
+                label = field as? LabelView
+            }
             let child = reconciler.reconcile(
-                view: _StepButtons(label: hidesLabel ? nil : customLabel, steps: steps),
+                view: _StepButtons(label: label, steps: steps),
                 existing: node.childrenByIdentity[id], identity: id,
                 environment: environment, modifiers: modifiers, parent: node
             )
