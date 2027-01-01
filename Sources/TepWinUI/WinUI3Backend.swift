@@ -10,6 +10,7 @@ import TepCore
 package final class WinUI3Backend: TepBackend {
     public let backendName = "WinUI3"
     public let largeImageData = LargeImageDataTiming.asPixels
+    public let mirrorsTransforms = true
     public let reportsLaidOutSizes = true
     public let reportsPositions = true
     public let buildsRowsLazily = true

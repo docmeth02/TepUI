@@ -6067,7 +6067,7 @@ private fun Modifier.applyTepWidgetModifiers(
         else -> applySemantics(applyDecorations(applyPadding(mod)))
     }
     val hasExplicitTransform = rotationDegrees != null || scaleX != null || scaleY != null || turn.rotationX != 0f || turn.rotationY != 0f
-    turn.projection?.let { mod = mod.tepProjected(it) }
+    turn.projection?.let { mod = mod.tepProjected(it, anchorX ?: 0f) }
     if (hasExplicitTransform) {
         // Inside the block these names are those of the layer.
         val wide = scaleX ?: 1f

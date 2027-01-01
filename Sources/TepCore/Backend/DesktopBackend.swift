@@ -752,6 +752,8 @@ package protocol DesktopBackend: AnyObject {
     var backendName: String { get }
     /// When an image widget needs the encoded data of a large image.
     var largeImageData: LargeImageDataTiming { get }
+    /// Whether the host itself mirrors the transforms of a view that goes from right to left. If not, they come mirrored.
+    var mirrorsTransforms: Bool { get }
     /// Whether the host calls the `setGeometryChanged` handler with laid-out sizes.
     var reportsLaidOutSizes: Bool { get }
     /// Whether the host calls the `setPositionChanged` handler of widgets with `positionSources`.
@@ -872,6 +874,7 @@ package protocol DesktopBackend: AnyObject {
 package extension DesktopBackend {
     func wantsFrames(_ show: (@MainActor () -> Void)?) -> Bool { false }
     var largeImageData: LargeImageDataTiming { .immediately }
+    var mirrorsTransforms: Bool { false }
     var reportsLaidOutSizes: Bool { false }
     var reportsPositions: Bool { false }
     var eventLocation: CGPoint? { nil }

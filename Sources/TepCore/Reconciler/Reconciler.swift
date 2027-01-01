@@ -1189,6 +1189,7 @@ package final class Reconciler {
             descriptor.properties.minLines = LineLimit.least(limit)
         }
         if let direction = node.environment.ownLayoutDirection { descriptor.properties.layoutDirection = direction }
+        if !backend.mirrorsTransforms, node.environment.layoutDirection == .rightToLeft { descriptor.properties.mirrorTransforms() }
         if descriptor.kind != .sheet, let scheme = node.environment.ownColorScheme, node.widgetAround?.environment.ownColorScheme != scheme {
             descriptor.properties.preferredColorScheme = scheme.rawValue
         }
@@ -1597,6 +1598,21 @@ package final class Reconciler {
         dirtyNodes.removeValue(forKey: node.nodeID)
         dirtyTransactions.removeValue(forKey: node.nodeID)
         nodesByID.removeValue(forKey: node.nodeID)
+    }
+}
+
+extension WidgetProperties {
+    /// As iOS does from right to left: a view turns the other way, about the place on the other side. Offsets are
+    /// toward the trailing edge anyway.
+    @inline(never)
+    mutating func mirrorTransforms() {
+        if let angle = self.rotationDegrees { self.rotationDegrees = -angle }
+        if let angle = self.rotationY { self.rotationY = -angle }
+        if let anchor = self.transformAnchor { self.transformAnchor = UnitPoint(x: 1 - anchor.x, y: anchor.y) }
+        if var matrix = self.projection {
+            (matrix.m12, matrix.m13, matrix.m21, matrix.m31) = (-matrix.m12, -matrix.m13, -matrix.m21, -matrix.m31)
+            self.projection = matrix
+        }
     }
 }
 
