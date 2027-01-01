@@ -85,14 +85,14 @@ struct ListRowsTests {
             }
         }
         let (backend, reconciler) = mounted(Window(ownsState: ownsState))
-        func rowCount() throws -> Int { try #require(backend.findWidgets { $0.descriptor.kind == .section }.first).children.count }
+        func rowCount() -> Int? { backend.findWidgets { $0.descriptor.kind == .section }.first?.children.count }
         func toggle(_ name: String) throws {
             backend.tap(try #require(backend.findWidgets { $0.descriptor.properties.accessibilityLabel == name }.first).handle)
             reconciler.flushIfNeeded()
         }
-        #expect(try rowCount() == 1 && row("first", backend) == nil)
+        #expect(rowCount() == 1 && row("first", backend) == nil)
         try toggle("Expand")
-        #expect(try rowCount() == 3)
+        #expect(rowCount() == 3)
         let links = backend.findWidgets { widget in
             widget.descriptor.kind == .navigationLink && widget.children.contains { backend.widgets[$0]?.descriptor.properties.text == "second" }
         }
@@ -101,7 +101,7 @@ struct ListRowsTests {
         reconciler.flushIfNeeded()
         #expect(row("selected second", backend) != nil && selectedLinks(backend) == ["second"])
         try toggle("Collapse")
-        #expect(try rowCount() == 1 && row("selected second", backend) != nil)
+        #expect(rowCount() == 1 && row("selected second", backend) != nil)
     }
 
     @Test("The tag of a DisclosureGroup in a List is that of its label, and an app's own view in it can hold several rows")

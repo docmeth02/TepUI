@@ -52,12 +52,13 @@ struct BarLabelTests {
         let reconciler = Reconciler(backend: backend)
         reconciler.mount(Page())
         defer { reconciler.unmount() }
-        func properties(_ kind: WidgetKind, _ title: String) throws -> WidgetProperties {
-            try #require(backend.findWidgets { $0.descriptor.kind == kind && $0.descriptor.properties.title == title }.first).descriptor.properties
+        func properties(_ kind: WidgetKind, _ title: String) -> WidgetProperties? {
+            backend.findWidgets { $0.descriptor.kind == kind && $0.descriptor.properties.title == title }.first?.descriptor.properties
         }
-        #expect(try properties(.toggle, "Info").toggleStyleName == "button")
-        #expect(try properties(.toggle, "Power").toggleStyleName == "switch")
-        #expect(try properties(.toggle, "Outside").toggleStyleName == nil)
-        #expect(try properties(.picker, "View").labelsHidden == true)
+        #expect(properties(.toggle, "Info")?.toggleStyleName == "button")
+        #expect(properties(.toggle, "Power")?.toggleStyleName == "switch")
+        let outside = try #require(properties(.toggle, "Outside"))
+        #expect(outside.toggleStyleName == nil)
+        #expect(properties(.picker, "View")?.labelsHidden == true)
     }
 }
