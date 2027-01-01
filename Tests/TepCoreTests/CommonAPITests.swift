@@ -146,6 +146,124 @@ struct CommonAPITests {
         #expect(list.findWidgets { $0.descriptor.kind == .text }.map { $0.descriptor.properties.listRowIndex != nil } == [true, false, true])
     }
 
+    @Test("A row or section keeps its own @State when a list starts and stops being edited")
+    func rowStateSurvivesEditMode() throws {
+        struct StatefulRow: View {
+            let name: String
+            @State private var taps = 0
+            var body: some View {
+                Button("\(name): \(taps)") { taps += 1 }
+            }
+        }
+        struct MultiRowItem: View {
+            let name: String
+            @State private var taps = 0
+            var body: some View {
+                Button("\(name)-first: \(taps)") { taps += 1 }
+                Text(verbatim: "\(name)-second: \(taps)")
+            }
+        }
+        struct StatefulSectionItem: View {
+            let title: String
+            let empty: Bool
+            @State private var isExpanded = true
+            @State private var sectionTaps = 0
+            var body: some View {
+                Section(title, isExpanded: $isExpanded) {
+                    if !empty {
+                        StatefulRow(name: "\(title)-inner")
+                        Button("\(title)-sec: \(sectionTaps)") { sectionTaps += 1 }
+                    }
+                }
+            }
+        }
+        struct Screen: View {
+            @State private var mode = EditMode.inactive
+            @State private var rows = ["A", "B"]
+            @State private var multi = ["M"]
+            @State private var groups = ["G1", "Empty"]
+            var body: some View {
+                VStack {
+                    Button("ToggleEdit") { mode = mode.isEditing ? .inactive : .active }
+                    List {
+                        ForEach(rows, id: \.self) { StatefulRow(name: $0) }
+                            .onDelete { rows.remove(atOffsets: $0) }
+                            .onMove { rows.move(fromOffsets: $0, toOffset: $1) }
+                    }
+                    List {
+                        ForEach(multi, id: \.self) { MultiRowItem(name: $0) }
+                            .onDelete { multi.remove(atOffsets: $0) }
+                    }
+                    List {
+                        ForEach(groups, id: \.self) { StatefulSectionItem(title: $0, empty: $0 == "Empty") }
+                            .onDelete { groups.remove(atOffsets: $0) }
+                    }
+                }
+                .environment(\.editMode, $mode)
+            }
+        }
+
+        let (backend, reconciler) = mounted(Screen())
+        func button(_ title: String) -> MockBackend.WidgetRecord? {
+            backend.findWidgets { $0.descriptor.kind == .button && $0.descriptor.properties.title == title }.first
+        }
+        func deleteCount() -> Int {
+            backend.findWidgets {
+                $0.descriptor.kind == .button && ($0.descriptor.properties.title ?? $0.descriptor.properties.accessibilityLabel) == "Delete"
+            }.count
+        }
+        func tap(_ title: String) throws {
+            backend.tap(try #require(button(title), "missing button \(title)").handle)
+            reconciler.flushIfNeeded()
+        }
+
+        // Not editing: rows are direct children of List (no HStack wrapper around Buttons) and no Delete buttons exist.
+        let lists = backend.findWidgets { $0.descriptor.kind == .list }
+        #expect(lists.count == 3)
+        #expect(lists[0].children.compactMap { backend.widgets[$0]?.descriptor.kind } == [.button, .button])
+        #expect(deleteCount() == 0)
+
+        // Mutate @State inside single row, multi-row item, section itself, and row inside section.
+        try tap("A: 0")
+        try tap("A: 1")
+        try tap("M-first: 0")
+        try tap("G1-inner: 0")
+        try tap("G1-sec: 0")
+        #expect(button("A: 2") != nil)
+        #expect(button("M-first: 1") != nil)
+        #expect(backend.findWidgets { $0.descriptor.kind == .text && $0.descriptor.properties.text == "M-second: 1" }.count == 1)
+        #expect(button("G1-inner: 1") != nil)
+        #expect(button("G1-sec: 1") != nil)
+
+        // Enter edit mode: ALL @State survives; only first row of each non-empty item/section gets Delete (2 + 1 + 1 = 4; Empty section gets 0).
+        try tap("ToggleEdit")
+        #expect(deleteCount() == 4)
+        #expect(button("A: 2") != nil)
+        #expect(button("M-first: 1") != nil)
+        #expect(backend.findWidgets { $0.descriptor.kind == .text && $0.descriptor.properties.text == "M-second: 1" }.count == 1)
+        #expect(button("G1-inner: 1") != nil)
+        #expect(button("G1-sec: 1") != nil)
+        // Multi-row list has HStack(M-first, Spacer, Delete) followed by plain sibling Text(M-second).
+        #expect(backend.widgets[lists[1].handle]?.children.compactMap { backend.widgets[$0]?.descriptor.kind } == [.hStack, .text])
+
+        // Mutate @State while editing, then exit edit mode: ALL @State survives and direct Button rows are restored.
+        try tap("A: 2")
+        try tap("G1-inner: 1")
+        try tap("ToggleEdit")
+        #expect(deleteCount() == 0)
+        #expect(button("A: 3") != nil)
+        #expect(button("M-first: 1") != nil)
+        #expect(button("G1-inner: 2") != nil)
+        #expect(button("G1-sec: 1") != nil)
+        #expect(backend.widgets[lists[0].handle]?.children.compactMap { backend.widgets[$0]?.descriptor.kind } == [.button, .button])
+
+        // Re-enter edit mode once more to verify repeated round-trips preserve @State.
+        try tap("ToggleEdit")
+        #expect(deleteCount() == 4)
+        #expect(button("A: 3") != nil)
+        #expect(button("G1-inner: 2") != nil)
+    }
+
     @Test("All rows of sections that a ForEach makes can be selected, also with edits and a task around them")
     func selectsAllRowsInSections() throws {
         struct Entry: Identifiable { let id: String }

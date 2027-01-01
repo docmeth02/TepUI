@@ -5,18 +5,76 @@ import Foundation
 /// Which edits a row of a `ForEach` allows: its content says so, its buttons show it.
 @MainActor
 final class _RowEditing: ObservableObject {
-    @Published var isDeleteDisabled = false
-    @Published var isMoveDisabled = false
+    @Published var isDeleteDisabled = false {
+        didSet { if oldValue != isDeleteDisabled { notifyObservers() } }
+    }
+    @Published var isMoveDisabled = false {
+        didSet { if oldValue != isMoveDisabled { notifyObservers() } }
+    }
+    private var observers: [UInt64: @MainActor () -> Void] = [:]
+
+    func observe(id: UInt64, _ action: @escaping @MainActor () -> Void) {
+        observers[id] = action
+    }
+
+    func stopObserving(id: UInt64) {
+        observers.removeValue(forKey: id)
+    }
+
+    private func notifyObservers() {
+        for observer in observers.values { observer() }
+    }
 }
 
 private struct RowEditingKey: EnvironmentKey {
     static var defaultValue: _RowEditing? { nil }
 }
 
+/// Carries edit state from a `ForEach` to the first `Section` of an item so `Section` can wrap
+/// only its first row in place without resetting row or section `@State`.
+@MainActor
+final class _SectionRowEdit {
+    let isEditing: Bool
+    let index: Int
+    let count: Int
+    let onDelete: (@MainActor (IndexSet) -> Void)?
+    let onMove: (@MainActor (IndexSet, Int) -> Void)?
+    let movable: _MovableRow?
+    let editing: _RowEditing
+    weak var claimedBy: ViewNode?
+
+    init(
+        isEditing: Bool,
+        index: Int,
+        count: Int,
+        onDelete: (@MainActor (IndexSet) -> Void)?,
+        onMove: (@MainActor (IndexSet, Int) -> Void)?,
+        movable: _MovableRow?,
+        editing: _RowEditing
+    ) {
+        self.isEditing = isEditing
+        self.index = index
+        self.count = count
+        self.onDelete = onDelete
+        self.onMove = onMove
+        self.movable = movable
+        self.editing = editing
+    }
+}
+
+private struct SectionRowEditKey: EnvironmentKey {
+    static var defaultValue: _SectionRowEdit? { nil }
+}
+
 extension EnvironmentValues {
     var rowEditing: _RowEditing? {
         get { self[RowEditingKey.self] }
         set { self[RowEditingKey.self] = newValue }
+    }
+
+    var sectionRowEdit: _SectionRowEdit? {
+        get { self[SectionRowEditKey.self] }
+        set { self[SectionRowEditKey.self] = newValue }
     }
 }
 
@@ -32,55 +90,194 @@ private struct RowEditingView<Content: View>: View {
     }
 }
 
-/// What a `ForEach` that is being edited makes of an item, with the buttons at the end of its first row.
-struct _RowsBeingEdited<Content: View>: View {
+/// Stable host for an item of a `ForEach` with `.onDelete` / `.onMove`.
+///
+/// Keeps `content` at a constant child identity across `editMode` toggles so row and section
+/// `@State` survives entering and leaving edit mode. When not editing, this node owns no native
+/// widget (so `NavigationLink` / `Button` rows remain direct children of `List`). When editing, it
+/// wraps only the item's first row widget in an `.hStack` alongside `_RowEditButtons`, leaving any
+/// subsequent rows as sibling rows in the enclosing container (or delegating to the first `Section`
+/// when the item is a `Section`).
+struct _EditableRowHost<Content: View>: _BuiltinView {
+    typealias Body = Never
+    var body: Never { fatalError() }
+
     let content: Content
-    let buttons: _RowEditButtons
+    let isEditing: Bool
+    let index: Int
+    let count: Int
+    let onDelete: (@MainActor (IndexSet) -> Void)?
+    let onMove: (@MainActor (IndexSet, Int) -> Void)?
     let movable: _MovableRow?
-    @ObservedObject var editing: _RowEditing
+    let sharedEditing: _RowEditing?
+    let delegatesToSection: Bool
 
-    var body: some View {
-        if holdsSeveral {
-            Group(sections: content) { sections in
-                ForEach(sections) { section in
-                    let isFirst = section.id == sections.first?.id
-                    if section.isOnlyRows {
-                        rows(section.content, isFirst)
-                    } else {
-                        Section { rows(section.content, isFirst) } header: { section.header } footer: { section.footer }
-                    }
-                }
+    private final class LayoutMemo {
+        var firstIsSection = false
+        var suppressSectionDelegation = false
+    }
+
+    func _reconcile(
+        into node: ViewNode,
+        reconciler: Reconciler,
+        environment: EnvironmentValues,
+        modifiers: ModifierContext
+    ) {
+        let editing: _RowEditing
+        if let sharedEditing {
+            editing = sharedEditing
+        } else if let existing = node.stateBackings[201] as? _RowEditing {
+            editing = existing
+        } else {
+            let fresh = _RowEditing()
+            node.stateBackings[201] = fresh
+            editing = fresh
+        }
+        let memo: LayoutMemo
+        if let existing = node.stateBackings[202] as? LayoutMemo {
+            memo = existing
+        } else {
+            let fresh = LayoutMemo()
+            node.stateBackings[202] = fresh
+            memo = fresh
+        }
+
+        let nodeID = node.nodeID
+        editing.observe(id: nodeID) { [weak node, weak editing] in
+            guard let node else {
+                editing?.stopObserving(id: nodeID)
+                return
             }
-        } else {
-            row(content)
+            node.markDirty()
         }
-    }
-
-    private var holdsSeveral: Bool {
-        var result = false
-        _SubviewOwner.asking(forSections: true) { result = _SubviewOwner.holdsSeveral(content) }
-        return result
-    }
-
-    @ViewBuilder
-    private func rows(_ rows: SubviewsCollection, _ hasButtons: Bool) -> some View {
-        if hasButtons, let first = rows.first {
-            row(first)
-            ForEach(rows.dropFirst(), id: \.rowID) { $0 }
-        } else {
-            ForEach(rows, id: \.rowID) { $0 }
+        node.reevaluateSelf = { [weak reconciler, weak node] in
+            guard let reconciler, let node else { return }
+            self._reconcile(
+                into: node,
+                reconciler: reconciler,
+                environment: node.environment,
+                modifiers: modifiers
+            )
+            reconciler.propagateChildAttachmentUpward(from: node)
         }
-    }
 
-    private func row(_ content: some View) -> some View {
-        // The item is moved by its first row. That others are dropped on it doesn't depend on whether it can be moved.
-        _ModifierView(content: HStack(spacing: 8) {
-            content
-            Spacer()
-            buttons
-        }) {
-            $0.movableRow = movable
-            $0.dragPayload = editing.isMoveDisabled ? nil : movable?.payload
+        let contentID = node.identity.appending(.slot(0))
+        let existingContent = node.childrenByIdentity[contentID]
+        let allowSectionDelegation = delegatesToSection && !memo.suppressSectionDelegation
+
+        func makeContentEnv(_ sectionEdit: _SectionRowEdit?) -> EnvironmentValues {
+            var env = environment
+            env.rowEditing = editing
+            env.sectionRowEdit = sectionEdit
+            return env
+        }
+
+        func makeContentModifiers(forSection: Bool) -> ModifierContext {
+            guard isEditing else { return modifiers }
+            if forSection {
+                var stripped = modifiers
+                stripped.movableRow = nil
+                stripped.dragPayload = nil
+                return stripped
+            }
+            return ModifierContext()
+        }
+
+        var sectionEdit = allowSectionDelegation
+            ? _SectionRowEdit(
+                isEditing: isEditing,
+                index: index,
+                count: count,
+                onDelete: onDelete,
+                onMove: onMove,
+                movable: movable,
+                editing: editing
+            )
+            : nil
+
+        var contentNode = reconciler.reconcile(
+            view: content,
+            existing: existingContent,
+            identity: contentID,
+            environment: makeContentEnv(sectionEdit),
+            modifiers: makeContentModifiers(forSection: memo.firstIsSection),
+            parent: node
+        )
+
+        var contentWidgets = contentNode.collectWidgetNodes()
+        let firstIsSection = contentWidgets.first?.lastDescriptor?.kind == .section
+
+        // If a later sibling Section claimed sectionEdit while the first widget is a plain row,
+        // disable delegation and re-reconcile contentNode once so only the first row gets buttons.
+        if let edit = sectionEdit, edit.claimedBy != nil && !firstIsSection {
+            memo.suppressSectionDelegation = true
+            memo.firstIsSection = false
+            sectionEdit = nil
+            contentNode = reconciler.reconcile(
+                view: content,
+                existing: contentNode,
+                identity: contentID,
+                environment: makeContentEnv(nil),
+                modifiers: makeContentModifiers(forSection: false),
+                parent: node
+            )
+            contentWidgets = contentNode.collectWidgetNodes()
+        } else if firstIsSection != memo.firstIsSection {
+            memo.firstIsSection = firstIsSection
+            if isEditing {
+                contentNode = reconciler.reconcile(
+                    view: content,
+                    existing: contentNode,
+                    identity: contentID,
+                    environment: makeContentEnv(sectionEdit),
+                    modifiers: makeContentModifiers(forSection: firstIsSection),
+                    parent: node
+                )
+                contentWidgets = contentNode.collectWidgetNodes()
+            }
+        }
+
+        let delegatedToSection = (sectionEdit?.claimedBy != nil) && firstIsSection
+        let wrapsFirstRow = isEditing && !delegatedToSection && !contentWidgets.isEmpty
+
+        if wrapsFirstRow {
+            var props = WidgetProperties()
+            props.spacing = 8
+            props.verticalAlignment = .center
+            var rowModifiers = modifiers
+            rowModifiers.movableRow = movable
+            rowModifiers.dragPayload = editing.isMoveDisabled ? nil : movable?.payload
+            rowModifiers.applying(to: &props, environment: environment)
+            _ = reconciler.upsertWidget(on: node, descriptor: WidgetDescriptor(kind: .hStack, properties: props))
+            node.wrapsFirstChildOnly = true
+
+            let buttonsID = node.identity.appending(.slot(1))
+            let buttonsView = Group {
+                Spacer()
+                _RowEditButtons(row: editing, index: index, count: count, onDelete: onDelete, onMove: onMove)
+            }
+            var buttonsEnv = environment
+            buttonsEnv.rowEditing = nil
+            buttonsEnv.sectionRowEdit = nil
+            let buttonsNode = reconciler.reconcile(
+                view: buttonsView,
+                existing: node.childrenByIdentity[buttonsID],
+                identity: buttonsID,
+                environment: buttonsEnv,
+                modifiers: ModifierContext(),
+                parent: node
+            )
+            reconciler.attachChildren([contentNode, buttonsNode], to: node)
+        } else {
+            if let oldHandle = node.widgetHandle {
+                reconciler.backend.setChildren([], of: oldHandle)
+                reconciler.backend.destroyWidget(oldHandle)
+                node.widgetHandle = nil
+                node.lastDescriptor = nil
+                node.lastAttachedChildHandles.removeAll()
+            }
+            node.wrapsFirstChildOnly = false
+            reconciler.replaceChildren(of: node, with: [contentNode])
         }
     }
 }

@@ -1428,7 +1428,7 @@ package final class Reconciler {
             if index >= several { return handlesAsOne(of: child) }
             let handles = child.collectWidgetHandles()
             // Only the first view is inside it; the others are beside it (ViewNode).
-            return index == 0 && containerNode.isAttachedPresentation ? Array(handles.prefix(1)) : handles
+            return index == 0 && containerNode.attachesFirstChildOnly ? Array(handles.prefix(1)) : handles
         }
         // An overlay or background stack is sized by a child's place in it.
         if let stack = containerNode.lastDescriptor, stack.kind == .zStack, stack.properties.stackSizedBy == nil {
@@ -1450,7 +1450,7 @@ package final class Reconciler {
             if current.widgetHandle != nil {
                 syncNativeChildren(of: current)
                 // A view added beside an attached one belongs to the container further up.
-                if !current.isAttachedPresentation { return }
+                if !current.attachesFirstChildOnly { return }
             }
             cursor = current.parent
         }

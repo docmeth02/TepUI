@@ -528,24 +528,47 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
             if !visibility.isEmpty { childEnv.scrollTargets.visibilityForRows = [] }
             let menu = environment.rowMenu?(AnyHashable(id))
             if menu != nil { childEnv.rowMenu = nil }
-            if isEditing && hasEditActions {
+            if hasEditActions {
                 let rowIdx = idx
-                let editing = _RowEditing()
-                childEnv.rowEditing = editing
-                let editableRow = _RowsBeingEdited(
+                let editableRow = _EditableRowHost(
                     content: rowContent,
-                    buttons: _RowEditButtons(row: editing, index: rowIdx, count: total, onDelete: onDelete, onMove: onMove),
-                    movable: modifiers.movableRow, editing: editing
+                    isEditing: isEditing,
+                    index: rowIdx,
+                    count: total,
+                    onDelete: onDelete,
+                    onMove: onMove,
+                    movable: menu == nil ? modifiers.movableRow : nil,
+                    sharedEditing: nil,
+                    delegatesToSection: true
                 )
-                (modifiers.movableRow, modifiers.dragPayload) = (nil, nil)
-                childNode = reconciler.reconcile(
-                    view: editableRow,
-                    existing: existing,
-                    identity: childIdentity,
-                    environment: childEnv,
-                    modifiers: modifiers,
-                    parent: node
-                )
+                if let menu {
+                    childNode = reconciler.reconcile(
+                        view: menu.around(editableRow),
+                        existing: existing,
+                        identity: childIdentity,
+                        environment: childEnv,
+                        modifiers: modifiers,
+                        parent: node
+                    )
+                } else if !visibility.isEmpty {
+                    childNode = reconciler.reconcile(
+                        view: _VisibilityTarget(content: editableRow, id: _AnyHashableSendable(id), observers: visibility),
+                        existing: existing,
+                        identity: childIdentity,
+                        environment: childEnv,
+                        modifiers: modifiers,
+                        parent: node
+                    )
+                } else {
+                    childNode = reconciler.reconcile(
+                        view: editableRow,
+                        existing: existing,
+                        identity: childIdentity,
+                        environment: childEnv,
+                        modifiers: modifiers,
+                        parent: node
+                    )
+                }
             } else if let menu {
                 childNode = reconciler.reconcile(
                     view: menu.around(rowContent),

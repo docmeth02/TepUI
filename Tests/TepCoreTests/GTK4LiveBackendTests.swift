@@ -2089,6 +2089,82 @@ struct GTK4LiveBackendTests {
         #expect(deleteAfter == nil)
     }
 
+    @Test("Live GTK4 List EditButton preserves row @State and reparents live widgets cleanly across editMode toggles")
+    func liveGTK4ListEditModePreservesRowState() {
+        let backend = GTK4AdwaitaBackend(enableLiveDisplay: true)
+        guard backend.isLiveDisplayActive else { return }
+
+        struct CounterRow: View {
+            let label: String
+            @State private var count = 0
+            var body: some View {
+                Button("\(label): \(count)") { count += 1 }
+            }
+        }
+        struct StatefulEditableListView: View {
+            @State private var items = ["One", "Two"]
+            var body: some View {
+                VStack {
+                    EditButton()
+                    List {
+                        ForEach(items, id: \.self) { item in
+                            CounterRow(label: item)
+                        }
+                        .onDelete { items.remove(atOffsets: $0) }
+                        .onMove { items.move(fromOffsets: $0, toOffset: $1) }
+                    }
+                }
+            }
+        }
+
+        let reconciler = Reconciler(backend: backend)
+        defer { reconciler.unmount() }
+        reconciler.mount(StatefulEditableListView())
+        let root = backend.currentRoot!
+
+        func findButton(_ title: String) -> WidgetHandle? {
+            findFirstWidget(in: backend, root: root) {
+                backend.descriptor(for: $0)?.kind == .button && backend.descriptor(for: $0)?.properties.title == title
+            }
+        }
+
+        let editBtn = findButton("Edit")
+        let rowOne = findButton("One: 0")
+        #expect(editBtn != nil)
+        #expect(rowOne != nil)
+
+        // Increment row's @State before entering edit mode.
+        backend.emitNativeClick(for: rowOne!)
+        reconciler.flushIfNeeded()
+        #expect(backend.liveButtonLabel(for: rowOne!) == "One: 1")
+
+        // Enter edit mode -> same live widget handle stays alive and keeps its @State.
+        backend.emitNativeClick(for: editBtn!)
+        reconciler.flushIfNeeded()
+        #expect(backend.liveButtonLabel(for: editBtn!) == "Done")
+        #expect(findButton("One: 1") == rowOne)
+        #expect(backend.liveButtonLabel(for: rowOne!) == "One: 1")
+        let deleteWhileEditing = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button && backend.descriptor(for: $0)?.properties.accessibilityLabel == "Delete"
+        }
+        #expect(deleteWhileEditing != nil)
+
+        // Increment again while editing, then exit edit mode -> reparented back into GtkListBox with @State intact.
+        backend.emitNativeClick(for: rowOne!)
+        reconciler.flushIfNeeded()
+        #expect(backend.liveButtonLabel(for: rowOne!) == "One: 2")
+
+        backend.emitNativeClick(for: editBtn!)
+        reconciler.flushIfNeeded()
+        #expect(backend.liveButtonLabel(for: editBtn!) == "Edit")
+        #expect(findButton("One: 2") == rowOne)
+        #expect(backend.liveButtonLabel(for: rowOne!) == "One: 2")
+        let deleteAfter = findFirstWidget(in: backend, root: root) {
+            backend.descriptor(for: $0)?.kind == .button && backend.descriptor(for: $0)?.properties.accessibilityLabel == "Delete"
+        }
+        #expect(deleteAfter == nil)
+    }
+
     @Test("Live GTK4 reference-app APIs: presentationMode, legacy Alert, StackNavigationViewStyle, TimelineView, Cairo Canvas transforms, and .xcassets")
     func liveGTK4ReferenceAppAPIsCanvasAndXCAassets() throws {
         // 1. .xcassets colorset + imageset resolution
