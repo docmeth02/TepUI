@@ -93,6 +93,7 @@ public struct Path: Shape, _BuiltinView, Equatable, Hashable, Sendable, Codable 
 
     public var _shapeKind: String { "path" }
     public var _shapeCornerRadius: Double? { nil }
+    /// Its places are its own, whatever the rectangle.
     nonisolated public func path(in rect: CGRect) -> Path { self }
 
     package enum Command: Equatable, Hashable, Sendable, Codable {
